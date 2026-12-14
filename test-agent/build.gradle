@@ -1,0 +1,11 @@
+base { archivesName = 'acdetect-test-agent' }
+
+jar {
+    manifest {
+        attributes('Main-Class': 'dev.acdetect.testagent.Attach',
+                   'Premain-Class': 'dev.acdetect.testagent.NoopAgent',
+                   'Agent-Class': 'dev.acdetect.testagent.NoopAgent',
+                   'Can-Redefine-Classes': 'true',
+                   'Can-Retransform-Classes': 'true')
+    }
+}

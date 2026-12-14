@@ -1,0 +1,128 @@
+# MC Inject Detector
+
+Defensywne narzędzie do Minecraft: Java Edition. Wykrywa cheaty **wstrzyknięte do działającej JVM**
+oraz **ślady po ich „self destruct”** na dysku. Nie modyfikuje gry: do JVM podłącza się tylko do odczytu
+(Attach API + JMX, te same mechanizmy co `jcmd`), nie ładuje do niej żadnego agenta.
+
+## Struktura projektu
+
+```
+mc-inject-detector/
+├── build.gradle, settings.gradle, gradlew(.bat)   build (Gradle 8.14, Java 17+ bytecode)
+├── detector/                                       właściwy detektor
+│   └── src/main/java/dev/acdetect/
+│       ├── Main.java                               CLI
+│       ├── core/      Report, Finding, Severity, Rules, ScanContext, Util
+│       ├── live/      JvmLocator, LiveJvmScanner, DiagnosticCommands
+│       └── forensics/ MinecraftDir, Temp, Prefetch, UsnJournal, RecycleBin, Bam, EventLog
+│   └── src/main/resources/dev/acdetect/default-rules.txt   słowa kluczowe, sygnatury, allow-listy
+├── test-agent/                                     NIESZKODLIWY agent testowy (nic nie robi)
+├── scripts/scan.ps1                                uruchamianie z PowerShella (też przez irm | iex)
+└── scripts/scan-windows.bat                        pełny skan z uprawnieniami administratora
+```
+
+## Budowanie
+
+Wymagany **JDK 17 lub 21** (nie samo JRE — potrzebny moduł `jdk.attach`).
+
+```bash
+./gradlew build            # Windows: gradlew.bat build
+# wynik:
+#   detector/build/libs/mc-inject-detector-0.1.0.jar
+#   test-agent/build/libs/acdetect-test-agent-0.1.0.jar
+```
+Jeśli `./gradlew` zgłasza „Permission denied”: `chmod +x gradlew`.
+
+## Użycie
+
+```bash
+java -jar mc-inject-detector-0.1.0.jar                # live + forensics, okno 24h
+java -jar mc-inject-detector-0.1.0.jar live           # tylko działająca gra
+java -jar mc-inject-detector-0.1.0.jar forensics --hours 6 --usn --json raport.json
+java -jar mc-inject-detector-0.1.0.jar live --pid 12345   # konkretna JVM
+java -jar mc-inject-detector-0.1.0.jar --mc-dir "C:\Users\X\AppData\Roaming\PrismLauncher\instances\1.21\.minecraft"
+```
+
+Na Windows najprościej: `scripts\scan-windows.bat` (sam poprosi o administratora; raport JSON ląduje na pulpicie).
+
+Kod wyjścia: `0` brak wskaźników MEDIUM+, `1` do przejrzenia, `2` HIGH/CRITICAL, `3` błąd argumentów.
+
+## Uruchomienie z PowerShella jednym poleceniem
+
+Po opublikowaniu Release na GitHubie (pliki `scan.ps1` i `mc-inject-detector.jar` jako assety) wystarczy wkleić do PowerShella:
+
+```powershell
+irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1 | iex
+```
+
+Z parametrami (`-Mode all|live|forensics`, `-Hours`, `-Usn`, `-McDir`):
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1))) -Mode live -Hours 6
+```
+
+Skrypt sam poprosi o administratora, znajdzie JDK z `jdk.attach` (a jeśli go nie ma, pobierze przenośny
+Temurin JDK 21 do `%LOCALAPPDATA%\acdetect\jdk`), pobierze detektor i zapisze raport JSON na pulpicie.
+Bez internetu: `powershell -ExecutionPolicy Bypass -File .\scan.ps1` w folderze `dist/` (użyje JAR-a leżącego obok).
+
+## Co jest sprawdzane
+
+### Live (działająca JVM Minecrafta)
+Detektor znajduje JVM-y gry po klasie startowej (vanilla, Fabric/Quilt Knot, Forge/NeoForge, LaunchWrapper,
+Lunar/Badlion/Feather po nazwie) i dla każdej:
+
+| Kontrola | Źródło | Przykładowy wynik |
+|---|---|---|
+| Agent dołączony dynamicznie | `sun.instrument.InstrumentationImpl` w pamięci, `libinstrument`/`instrument.dll` zmapowane, zdarzenia „Dll operation” — bez `-javaagent` w argumentach | CRITICAL |
+| Argumenty JVM | `-javaagent` (plus czy JAR nadal istnieje), `-agentpath/-agentlib`, `-Xbootclasspath`, `-noverify`, `DisableAttachMechanism`, `-XX:-UsePerfData`, `jdk.attach.allowAttachSelf`, `fabric.addMods`, `-Dmixin.*` | MEDIUM–CRITICAL |
+| Class loadery | `VM.classloaders` — każdy loader spoza allow-listy (Knot, ModLauncher, JDK…) | HIGH |
+| Załadowane klasy | sygnatury znanych klientów, nazwy typu KillAura/Aimbot/ClickGui (dzielone po camelCase, więc „esp” ≠ „response”), pakiety spoza Minecrafta w **vanilli** | LOW–CRITICAL |
+| Modyfikacja bytecode w locie | sekcja „Classes redefined” z `VM.events` | HIGH / CRITICAL dla `net.minecraft.*` |
+| Wątki | nazwy i stosy wywołań (kod z obcych pakietów) | HIGH |
+| Biblioteki natywne | `VM.dynlibs`: DLL z temp/Downloads, JNativeHook, **DLL załadowana, a plik już usunięty** (typowy self-destruct) | MEDIUM–CRITICAL |
+| Ukryte JVM | proces java z Minecraftem niewidoczny dla Attach API | HIGH |
+
+### Forensics (ślady na dysku)
+| Moduł | Co robi | Wymaga |
+|---|---|---|
+| `minecraft` | mods/ i versions/: klasy w JARach (sygnatury, słowa kluczowe), JAR-y będące agentami, brak metadanych moda, obfuskacja; logs/: dziury w numeracji `RRRR-MM-DD-N.log.gz`, brak `latest.log`, ostrzeżenie JDK „A Java agent has been loaded dynamically”, podejrzane wpisy mixin/mod (czat jest pomijany) | — |
+| `temp` | świeże jar/dll/exe/class w %TEMP% i C:\Windows\Temp, JNativeHook, pliki `.attach_pid*`, nieaktualne `hsperfdata` | — |
+| `prefetch` | uruchomione injectory / narzędzia anty-forensic, wyczyszczony lub wyłączony Prefetch, zatrzymany SysMain | admin |
+| `usn` | dziennik NTFS: usunięte `.pf`, usunięte jar/dll/exe/class i logi MC, pliki o nazwach cheatów, dziennik usunięty lub świeżo odtworzony | admin, `--usn` dla pełnego odczytu |
+| `recyclebin` | parsuje `$Recycle.Bin\<SID>\$I*` — oryginalna ścieżka i czas usunięcia | — |
+| `bam` | rejestr BAM: programy uruchomione w oknie czasowym, **których pliku już nie ma** | admin |
+| `eventlog` | wyczyszczone logi zdarzeń (System 104, Security 1102) | admin dla Security |
+
+### Reguły
+`default-rules.txt` (w JARze) zawiera słowa kluczowe, sygnatury pakietów znanych klientów, zaufane pakiety
+i loadery oraz nazwy narzędzi. Własne reguły w tym samym formacie dodajesz przez `--rules plik.txt`.
+
+## Test z nieszkodliwym agentem
+
+`acdetect-test-agent` wyłącznie ładuje się do JVM i **nie dotyka logiki gry**. Opcje:
+`thread` (uśpiony wątek-demon), `redefine` (redefinicja własnej klasy `Marker` jej **oryginalnymi** bajtami — tylko po to,
+żeby JVM zapisała zdarzenie „Classes redefined”).
+
+```bash
+java -jar acdetect-test-agent-0.1.0.jar                 # lista JVM
+java -jar acdetect-test-agent-0.1.0.jar <pid> thread,redefine
+java -jar mc-inject-detector-0.1.0.jar live
+```
+Pakiet `dev.acdetect.testagent` jest w regułach jako „sygnatura”, więc test powinien dać CRITICAL.
+Statycznie: dodaj w launcherze argument JVM `-javaagent:C:\ścieżka\acdetect-test-agent-0.1.0.jar`.
+
+## Ograniczenia
+
+- **Moduły Windows (prefetch, USN, kosz, BAM, event log) nie były jeszcze uruchomione na Windows** — skompilowane i
+  przetestowane tylko na Linuksie. Format daty w `fsutil usn readjournal ... csv` zależy od języka systemu; parser
+  próbuje kilku formatów, a gdy żaden nie pasuje, filtr czasu dla USN nie działa (rekordy są wtedy brane bez okna).
+- Detektor musi działać jako **ten sam użytkownik** co gra, z JDK. JVM z `-XX:+DisableAttachMechanism` odmówi
+  podłączenia (zostanie to zgłoszone).
+- Bufor `VM.events` jest krótki (kilkadziesiąt ostatnich zdarzeń na kategorię) — stare redefinicje mogą z niego wypaść;
+  `InstrumentationImpl` w pamięci zostaje jednak do końca życia JVM.
+- Na zmodowanym kliencie lista „nieznanych pakietów” to normalnie mody — dlatego ma poziom LOW; w vanilli ten sam
+  wynik to HIGH.
+- Mixiny (Fabric/Forge) transformują klasy przy ładowaniu, więc **nie** pojawiają się jako redefinicje — to dobrze,
+  bo nie dają fałszywych alarmów, ale cheat wstrzyknięty jako zwykły mod trzeba łapać skanem mods/ i klas.
+- Wątek „Attach Listener” w grze pojawia się także przez sam detektor, więc nie jest używany jako dowód.
+- Słowa kluczowe i sygnatury to heurystyka: wynik to materiał do ręcznej weryfikacji, a nie automatyczny wyrok.

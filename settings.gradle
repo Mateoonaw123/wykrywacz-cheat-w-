@@ -1,0 +1,2 @@
+rootProject.name = 'mc-inject-detector'
+include 'detector', 'test-agent'

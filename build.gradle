@@ -1,0 +1,14 @@
+subprojects {
+    apply plugin: 'java'
+    group = 'dev.acdetect'
+    version = '0.1.0'
+    java {
+        toolchain { languageVersion = JavaLanguageVersion.of(21) }
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17          // runs on the Java 17 and 21 JDKs Minecraft uses
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xlint:all,-serial']
+    }
+    repositories { mavenCentral() }
+}

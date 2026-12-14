@@ -1,0 +1,8 @@
+base { archivesName = 'mc-inject-detector' }
+
+jar {
+    manifest {
+        attributes('Main-Class': 'dev.acdetect.Main',
+                   'Implementation-Version': project.version)
+    }
+}

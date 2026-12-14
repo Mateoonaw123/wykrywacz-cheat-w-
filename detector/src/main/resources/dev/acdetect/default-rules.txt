@@ -1,0 +1,127 @@
+# MC Inject Detector - default rule set.
+# Format: <section>: <value>   (lines starting with # are comments)
+# Extend it with your own file:  --rules my-rules.txt  (same format, appended).
+#
+# keyword:    token matched against class names, thread names, file names
+#             (names are split on . / $ _ - and camelCase, so "esp" does NOT match "response").
+# signature:  package prefix of a known cheat client -> HIGH when present in memory or in a jar.
+# trusted-package: package prefix that is never reported as "unknown".
+# trusted-loader:  class loader implementation that is expected in a Minecraft JVM.
+# tool:       executable name fragment (lower case) of injectors / anti-forensic tools.
+
+keyword: killaura
+keyword: aimbot
+keyword: aimassist
+keyword: triggerbot
+keyword: autoclicker
+keyword: autoclick
+keyword: clicker
+keyword: xray
+keyword: wallhack
+keyword: esp
+keyword: scaffold
+keyword: nofall
+keyword: antiknockback
+keyword: antikb
+keyword: fastplace
+keyword: bhop
+keyword: selfdestruct
+keyword: destruct
+keyword: cheat
+keyword: injector
+keyword: ghostclient
+keyword: clickgui
+keyword: reachhack
+keyword: hitbox
+keyword: hitboxes
+
+signature: meteordevelopment.meteorclient
+signature: net.wurstclient
+signature: net.ccbluex.liquidbounce
+signature: me.zeroeightsix.kami
+signature: org.kamiblue
+signature: com.lambda.client
+signature: me.rigamortis.seppuku
+signature: dev.acdetect.testagent
+
+trusted-package: java.
+trusted-package: javax.
+trusted-package: jdk.
+trusted-package: sun.
+trusted-package: com.sun.
+trusted-package: org.w3c.
+trusted-package: org.xml.
+trusted-package: org.ietf.
+trusted-package: org.jcp.
+trusted-package: net.minecraft.
+trusted-package: com.mojang.
+trusted-package: net.fabricmc.
+trusted-package: org.quiltmc.
+trusted-package: net.minecraftforge.
+trusted-package: net.neoforged.
+trusted-package: cpw.mods.
+trusted-package: org.spongepowered.
+trusted-package: org.objectweb.asm.
+trusted-package: org.lwjgl.
+trusted-package: io.netty.
+trusted-package: com.google.
+trusted-package: org.apache.
+trusted-package: org.slf4j.
+trusted-package: it.unimi.dsi.
+trusted-package: com.ibm.icu.
+trusted-package: oshi.
+trusted-package: com.sun.jna.
+trusted-package: org.joml.
+trusted-package: joptsimple.
+trusted-package: io.github.
+trusted-package: com.fasterxml.
+trusted-package: org.jetbrains.
+trusted-package: kotlin.
+trusted-package: org.openjdk.nashorn.
+trusted-package: com.electronwill.
+trusted-package: net.jodah.
+trusted-package: org.antlr.
+trusted-package: org.checkerframework.
+trusted-package: org.tukaani.
+trusted-package: dev.acdetect.probe.
+trusted-package: net.java.
+trusted-package: org.burningwave.
+trusted-package: com.typesafe.
+trusted-package: org.yaml.
+trusted-package: net.sf.jopt
+trusted-package: com.llamalad7.mixinextras.
+trusted-package: org.mozilla.
+
+trusted-loader: jdk.internal.loader.
+trusted-loader: jdk.internal.reflect.DelegatingClassLoader
+trusted-loader: jdk.internal.reflect.
+trusted-loader: net.fabricmc.loader.impl.launch.knot.KnotClassLoader
+trusted-loader: org.quiltmc.loader.impl.launch.knot.KnotClassLoader
+trusted-loader: cpw.mods.modlauncher.TransformingClassLoader
+trusted-loader: cpw.mods.cl.ModuleClassLoader
+trusted-loader: net.minecraftforge.securemodules.SecureModuleClassLoader
+trusted-loader: net.neoforged.fml.loading.
+trusted-loader: net.minecraft.launchwrapper.LaunchClassLoader
+trusted-loader: jdk.internal.vm.
+trusted-loader: sun.reflect.misc.MethodUtil
+trusted-loader: jdk.dynalink.
+
+tool: inject
+tool: cheatengine
+tool: xenos
+tool: extremeinjector
+tool: ghinjector
+tool: processhacker
+tool: systeminformer
+tool: autoclick
+tool: clicker
+tool: selfdestruct
+tool: destruct
+tool: sdelete
+tool: privazer
+tool: bleachbit
+tool: eraser
+tool: ccleaner
+tool: everything-cleaner
+tool: usnjrnl
+tool: prefetch
