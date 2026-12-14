@@ -47,7 +47,7 @@ Na Windows najprościej: `scripts\scan-windows.bat` (sam poprosi o administrator
 
 Kod wyjścia: `0` brak wskaźników MEDIUM+, `1` do przejrzenia, `2` HIGH/CRITICAL, `3` błąd argumentów.
 
-## BellHub ScreenShare
+## Sprawdzanie BellHub
 
 Wersja do sprawdzania graczy na serwerze BellHub. Gracz wkleja do PowerShella:
 
@@ -66,7 +66,7 @@ a dodatkowo:
 - gracz nie widzi listy plików: w trakcie skanu kręci się kółko z nazwą etapu („Skanowanie pamięci gry…”), a na końcu
   pojawia się tylko duży napis **CZYSTO**, **CHEATER** (CRITICAL) albo **PODEJRZANE** (HIGH, admin sprawdza raport);
 - pełny raport (znaleziska, adres pierwszego trafienia w pamięci, forensics) ląduje na pulpicie jako
-  `BellHub-screenshare-<data>.txt` i `.json`. Przełącznik `-Details` wypisuje go też w konsoli:
+  `Sprawdzanie-BellHub-<data>.txt` i `.json`. Przełącznik `-Details` wypisuje go też w konsoli:
   `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/bellhub.ps1))) -Details`
 
 Werdykt: CRITICAL daje WYKRYTO CHEATY, HIGH daje PODEJRZANE, a reszta daje CZYSTO (uwagi MEDIUM są wypisane,

@@ -37,7 +37,7 @@ public final class Report {
         };
         String line = "=".repeat(60);
         StringBuilder sb = new StringBuilder("\n").append(line).append('\n');
-        sb.append("  ").append(brand).append(" ScreenShare - WERDYKT: ").append(verdict).append('\n');
+        sb.append("  Sprawdzanie ").append(brand).append(" - WERDYKT: ").append(verdict).append('\n');
         if (firstMemoryHit != null) sb.append("  Pierwsze trafienie w pamieci: ").append(firstMemoryHit).append('\n');
         List<Finding> list = sorted();
         int shown = 0;

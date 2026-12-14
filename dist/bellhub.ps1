@@ -1,6 +1,6 @@
 <#
   ============================================================
-   BellHub ScreenShare - sprawdzanie gracza
+   Sprawdzanie BellHub
   ============================================================
   Uruchomienie (PowerShell):
     irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/bellhub.ps1 | iex
@@ -78,13 +78,13 @@ function Test-SessionIntegrity {
 $integrity = Test-SessionIntegrity
 if ($integrity.Count -gt 0) {
     Microsoft.PowerShell.Utility\Write-Host ''
-    Microsoft.PowerShell.Utility\Write-Host "[$Brand] ODMOWA: sesja PowerShella zostala zmodyfikowana - skan nie zostanie uruchomiony." -ForegroundColor Red
+    Microsoft.PowerShell.Utility\Write-Host "[Sprawdzanie $Brand] ODMOWA: sesja PowerShella zostala zmodyfikowana - skan nie zostanie uruchomiony." -ForegroundColor Red
     foreach ($p in $integrity) { Microsoft.PowerShell.Utility\Write-Host "  - $p" -ForegroundColor Red }
     Microsoft.PowerShell.Utility\Write-Host 'Otworz NOWE okno PowerShella (bez profilu: powershell -NoProfile) i uruchom komende ponownie.' -ForegroundColor Yellow
     return
 }
 Write-Host ''
-Write-Host "  $Brand ScreenShare" -ForegroundColor Cyan
+Write-Host "  Sprawdzanie $Brand" -ForegroundColor Cyan
 Write-Host '  tylko odczyt pamieci | bez plikow konta | bez zapisu w grze | wynik zostaje na tym PC' -ForegroundColor DarkGray
 Write-Host ''
 
@@ -105,7 +105,7 @@ if (-not $isAdmin) {
     if ($Details) { $argList += '-Details' }
     if ($MemProcess.Count -gt 0) { $argList += @('-MemProcess', ($MemProcess -join ',')) }
     if ($McDir) { $argList += @('-McDir', "`"$McDir`"") }
-    Write-Host "[$Brand] Uruchamiam ponownie jako administrator..." -ForegroundColor Yellow
+    Write-Host "[Sprawdzanie $Brand] Uruchamiam ponownie jako administrator..." -ForegroundColor Yellow
     try {
         Start-Process powershell -Verb RunAs -ArgumentList $argList
         return
@@ -168,7 +168,7 @@ if (-not $NoLastActivityView -and -not (Test-Path $lav)) {
 }
 
 # --- 4. scan -----------------------------------------------------------------------------------
-$report = Join-Path ([Environment]::GetFolderPath('Desktop')) ("$Brand-screenshare-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
+$report = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Sprawdzanie-$Brand-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
 $args_ = @('-jar', $jar, $Mode, '--json', $report, '--brand', $Brand, '--min', 'MEDIUM')
 if ($Hours -gt 0) { $args_ += @('--hours', $Hours) }
 if ($Usn) { $args_ += '--usn' }
@@ -223,7 +223,7 @@ $verdict = if ($verdictLine -match 'WERDYKT: (.+)$') { $Matches[1].Trim() } else
 Write-Host ''
 Write-Host ''
 if ($code -eq 3 -or $code -lt 0 -or -not $verdict) {
-    Write-Host "     [$Brand] Nie udalo sie przeprowadzic skanu (kod $code)." -ForegroundColor Red
+    Write-Host "     [Sprawdzanie $Brand] Nie udalo sie przeprowadzic skanu (kod $code)." -ForegroundColor Red
     Write-Host "     Szczegoly: $txtReport" -ForegroundColor DarkGray
 } elseif ($verdict -eq 'WYKRYTO CHEATY') {
     Write-Host '     #############################################' -ForegroundColor Red
@@ -244,5 +244,5 @@ if ($code -eq 3 -or $code -lt 0 -or -not $verdict) {
     Write-Host '     #############################################' -ForegroundColor Green
 }
 Write-Host ''
-Write-Host "     $Brand ScreenShare  |  raport dla admina: $txtReport" -ForegroundColor DarkGray
+Write-Host "     Sprawdzanie $Brand  |  raport dla admina: $txtReport" -ForegroundColor DarkGray
 Write-Host ''
