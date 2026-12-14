@@ -1,11 +1,11 @@
 <#
   MC Inject Detector - uruchamianie z PowerShella.
 
-  Jednolinijkowiec (po opublikowaniu Release na GitHubie):
-    irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1 | iex
+  Jednolinijkowiec:
+    irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1 | iex
 
   Z parametrami:
-    & ([scriptblock]::Create((irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1))) -Mode live -Hours 6 -Usn
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -Mode live -Hours 6 -Usn
 
   Lokalnie:
     powershell -ExecutionPolicy Bypass -File .\scan.ps1 -Mode all
@@ -21,7 +21,7 @@ param(
     [int] $Hours = 24,
     [switch] $Usn,
     [string] $McDir = '',
-    [string] $BaseUrl = 'https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download'
+    [string] $BaseUrl = 'https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist'
 )
 
 $ErrorActionPreference = 'Stop'

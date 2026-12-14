@@ -49,16 +49,16 @@ Kod wyjścia: `0` brak wskaźników MEDIUM+, `1` do przejrzenia, `2` HIGH/CRITIC
 
 ## Uruchomienie z PowerShella jednym poleceniem
 
-Po opublikowaniu Release na GitHubie (pliki `scan.ps1` i `mc-inject-detector.jar` jako assety) wystarczy wkleić do PowerShella:
+Wystarczy wkleić do PowerShella (pliki są w folderze `dist/` tego repo):
 
 ```powershell
-irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1 | iex
+irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1 | iex
 ```
 
 Z parametrami (`-Mode all|live|forensics`, `-Hours`, `-Usn`, `-McDir`):
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/Mateoonaw123/wykrywacz-cheat-w-/releases/latest/download/scan.ps1))) -Mode live -Hours 6
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -Mode live -Hours 6
 ```
 
 Skrypt sam poprosi o administratora, znajdzie JDK z `jdk.attach` (a jeśli go nie ma, pobierze przenośny
