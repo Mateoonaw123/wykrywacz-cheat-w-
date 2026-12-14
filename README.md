@@ -47,6 +47,29 @@ Na Windows najprościej: `scripts\scan-windows.bat` (sam poprosi o administrator
 
 Kod wyjścia: `0` brak wskaźników MEDIUM+, `1` do przejrzenia, `2` HIGH/CRITICAL, `3` błąd argumentów.
 
+## BellHub ScreenShare
+
+Wersja do sprawdzania graczy na serwerze BellHub. Gracz wkleja do PowerShella:
+
+```powershell
+irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/bellhub.ps1 | iex
+```
+
+Skrypt `bellhub.ps1` działa tak samo jak `scan.ps1` (tryb sesji gry, skan pamięci, USN, LastActivityView),
+a dodatkowo:
+- wyświetla nagłówek BellHub z listą gwarancji: tylko odczyt pamięci, bez czytania plików konta, bez zmian
+  w plikach gry i systemu, bez wysyłania czegokolwiek do internetu. Na dysk trafia tylko raport JSON
+  na pulpicie i cache narzędzi w `%LOCALAPPDATA%\acdetect`;
+- **sprawdza integralność sesji PowerShella** i odmawia skanu, gdy cmdlety używane przez skrypt są przykryte
+  funkcjami lub aliasami (np. podmieniony `Invoke-WebRequest`), gdy alias `irm`/`iex` wskazuje gdzie indziej,
+  gdy `java` jest funkcją, gdy ustawiono `$PSDefaultParameterValues` albo gdy tryb języka nie jest `FullLanguage`;
+- kończy się werdyktem po polsku: **CZYSTO / PODEJRZANE / WYKRYTO CHEATY**, z adresem pierwszego trafienia
+  sygnatury w pamięci i maksymalnie 5 najważniejszymi znaleziskami.
+
+Werdykt: CRITICAL daje WYKRYTO CHEATY, HIGH daje PODEJRZANE, a reszta daje CZYSTO (uwagi MEDIUM są wypisane,
+ale nie zmieniają werdyktu). Ten sam blok uzyskasz bezpośrednio: `java -jar mc-inject-detector.jar --brand BellHub`.
+Sygnatury pamięci dopisujesz w `memory-strings.txt` (w JARze) albo przez `--strings plik.txt`.
+
 ## Tryb sesji gry (domyślny)
 
 Gdy Minecraft jest uruchomiony, detektor sprawdza **tylko launcher i katalog gry, na którym teraz grasz**

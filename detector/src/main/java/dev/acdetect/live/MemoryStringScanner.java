@@ -58,6 +58,7 @@ public final class MemoryStringScanner implements Scanner {
                     int idx = Integer.parseInt(f[4].trim());
                     hits.computeIfAbsent(Long.parseLong(f[1]), k -> new ArrayList<>())
                         .add("\"" + patterns.get(idx) + "\"  (" + f[2] + " at " + f[3] + ")");
+                    ctx.report().memoryHit("pid " + f[1] + ", \"" + patterns.get(idx) + "\" pod adresem " + f[3] + " (" + f[2] + ")");
                 } else if (f.length >= 3 && f[0].equals("SCANNED")) {
                     ctx.report().note(M, "pid " + f[1] + ": searched " + (Long.parseLong(f[2].trim()) >> 20) + " MB of memory for " + patterns.size() + " strings");
                 } else if (f[0].equals("ERROR")) {

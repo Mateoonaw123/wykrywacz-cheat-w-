@@ -48,6 +48,7 @@ public final class Main {
               --usn              read the full NTFS USN journal (default in game-session mode)
               --min <severity>   hide findings below INFO|LOW|MEDIUM|HIGH|CRITICAL (default LOW)
               --json <file>      also write a JSON report
+              --brand <name>     screenshare mode: print a Polish verdict block branded with this server name
               --verbose          include extra INFO findings (all threads, all BAM entries)
 
             exit code: 0 = no MEDIUM+ findings, 1 = MEDIUM, 2 = HIGH or CRITICAL, 3 = usage error
@@ -61,6 +62,7 @@ public final class Main {
         List<Path> stringFiles = new ArrayList<>();
         List<String> memProcesses = new ArrayList<>();
         boolean noMemory = false, noUsn = false;
+        String brand = null;
         List<Path> mcDirs = new ArrayList<>(), ruleFiles = new ArrayList<>();
         Path json = null;
         boolean usn = false, verbose = false;
@@ -77,6 +79,7 @@ public final class Main {
                     case "--mem-process" -> memProcesses.add(argv[++i].toLowerCase(Locale.ROOT));
                     case "--no-memory" -> noMemory = true;
                     case "--no-usn" -> noUsn = true;
+                    case "--brand" -> brand = argv[++i];
                     case "--mc-dir" -> mcDirs.add(Paths.get(argv[++i]));
                     case "--rules" -> ruleFiles.add(Paths.get(argv[++i]));
                     case "--json" -> json = Paths.get(argv[++i]);
@@ -150,6 +153,7 @@ public final class Main {
             }
         }
         System.out.println(report.renderText(min));
+        if (brand != null) System.out.println(report.renderVerdictPl(brand));
         if (json != null) {
             report.writeJson(json);
             System.out.println("JSON report written to " + json.toAbsolutePath());

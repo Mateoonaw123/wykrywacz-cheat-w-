@@ -22,6 +22,38 @@ public final class Report {
     private final Instant started = Instant.now();
 
     private volatile Instant cutoff;
+    private volatile String firstMemoryHit;
+
+    /** First cheat string found in process memory (pid, string, address) - shown in the screenshare verdict. */
+    public void memoryHit(String text) { if (firstMemoryHit == null) firstMemoryHit = text; }
+
+    /** Polish screenshare verdict block, e.g. for a server brand like "BellHub". */
+    public String renderVerdictPl(String brand) {
+        Severity w = worst();
+        String verdict = switch (w) {
+            case CRITICAL -> "WYKRYTO CHEATY";
+            case HIGH -> "PODEJRZANE";
+            default -> "CZYSTO";
+        };
+        String line = "=".repeat(60);
+        StringBuilder sb = new StringBuilder("\n").append(line).append('\n');
+        sb.append("  ").append(brand).append(" ScreenShare - WERDYKT: ").append(verdict).append('\n');
+        if (firstMemoryHit != null) sb.append("  Pierwsze trafienie w pamieci: ").append(firstMemoryHit).append('\n');
+        List<Finding> list = sorted();
+        int shown = 0;
+        for (Finding f : list) {
+            if (!f.severity().atLeast(Severity.HIGH) || shown >= 5) continue;
+            String first = f.detail() == null ? "" : f.detail().split("\n")[0];
+            sb.append("  - [").append(f.severity()).append("] ").append(f.title());
+            if (!first.isBlank()) sb.append(": ").append(first.length() > 110 ? first.substring(0, 110) + "..." : first);
+            sb.append('\n');
+            shown++;
+        }
+        long med = list.stream().filter(f -> f.severity() == Severity.MEDIUM).count();
+        if (w.compareTo(Severity.HIGH) < 0 && med > 0) sb.append("  (").append(med).append(" uwag MEDIUM do recznego przejrzenia - nie wplywaja na werdykt)\n");
+        sb.append(line).append('\n');
+        return sb.toString();
+    }
 
     /** In game-session mode: findings with a timestamp before this instant are dropped. */
     public void setCutoff(Instant cutoff) { this.cutoff = cutoff; }
