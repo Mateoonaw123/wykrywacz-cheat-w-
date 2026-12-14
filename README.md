@@ -97,6 +97,15 @@ Lunar/Badlion/Feather po nazwie) i dla każdej:
 `default-rules.txt` (w JARze) zawiera słowa kluczowe, sygnatury pakietów znanych klientów, zaufane pakiety
 i loadery oraz nazwy narzędzi. Własne reguły w tym samym formacie dodajesz przez `--rules plik.txt`.
 
+Programy z Prefetch/BAM są oceniane według kategorii: `tool` (injectory/cheaty) daje HIGH, `antiforensic-tool` (np. cleanery)
+daje MEDIUM albo HIGH, gdy był uruchomiony w oknie czasowym, `dual-use-tool` (np. System Informer) daje MEDIUM,
+a `allowed-tool` tylko INFO. **Autoclickery są domyślnie dozwolone (`allowed-tool: autoclick`)**: usuń tę linię,
+jeśli na Twoim serwerze są zabronione.
+
+Klasy w pamięci są porównywane z indeksem wszystkich klas z jarów, z którymi gra została uruchomiona (classpath,
+`mods/` katalogu gry z `--gameDir`, `-Dfabric.addMods`, także jar-in-jar). Dzięki temu obfuskowane klasy vanilli
+(np. `esp`) i mixiny modów nie dają fałszywych alarmów, a „obce” są tylko klasy, których nie ma w żadnym pliku gry.
+
 ## Test z nieszkodliwym agentem
 
 `acdetect-test-agent` wyłącznie ładuje się do JVM i **nie dotyka logiki gry**. Opcje:

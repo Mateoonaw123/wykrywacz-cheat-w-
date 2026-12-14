@@ -94,14 +94,18 @@ public final class LiveJvmScanner implements Scanner {
 
                 LoaderData loaders = parseClassLoaders(safe(report, () -> dcmd.run("vmClassloaders", "show-classes")));
                 checkClassLoaders(ctx, tag, loaders);
-                checkClasses(ctx, tag, loaders);
+                List<Path> modPaths = modPaths(ctx, sys, args);
+                ClassIndex index = ClassIndex.build(sys.getProperty("java.class.path"), modPaths);
+                report.note(M, tag + ": indexed " + index.classpath.size() + " class-path classes and "
+                        + index.mods.size() + " mod classes from " + index.jars + " jars");
+                checkClasses(ctx, tag, loaders, index);
 
                 String events = safe(report, () -> dcmd.run("vmEvents"));
                 String dynlibs = safe(report, () -> dcmd.run("vmDynlibs"));
                 checkRedefinitions(ctx, tag, events);
                 checkNativeLibraries(ctx, tag, dynlibs, sys);
-                checkInstrumentation(ctx, tag, loaders, dynlibs, events, staticAgent);
-                checkThreads(ctx, tag, threads.dumpAllThreads(false, false), loaders);
+                checkInstrumentation(ctx, tag, loaders, dynlibs, events, staticAgent, index);
+                checkThreads(ctx, tag, threads.dumpAllThreads(false, false), loaders, index);
             } finally {
                 connector.close();
             }
@@ -111,6 +115,37 @@ public final class LiveJvmScanner implements Scanner {
     }
 
     interface Call { String get() throws Exception; }
+
+    /**
+     * Game directory (--gameDir / user.dir) and -Dfabric.addMods entries of the target. Game directories are
+     * also handed to the forensic Minecraft-folder scan, which otherwise only knows the default .minecraft.
+     */
+    private static List<Path> modPaths(ScanContext ctx, Properties sys, List<String> args) {
+        List<Path> out = new ArrayList<>();
+        String userDir = sys.getProperty("user.dir");
+        List<Path> gameDirs = new ArrayList<>();
+        String cmd = sys.getProperty("sun.java.command", "");
+        Matcher m = Pattern.compile("--gameDir\\s+(.+?)(?=\\s+--|$)").matcher(cmd);
+        if (m.find()) gameDirs.add(Paths.get(m.group(1).strip()));
+        if (userDir != null) gameDirs.add(Paths.get(userDir));
+        for (Path g : gameDirs) {
+            Path abs = g.toAbsolutePath().normalize();
+            out.add(abs.resolve("mods"));
+            synchronized (ctx.minecraftDirs()) {
+                if (Files.isDirectory(abs) && !ctx.minecraftDirs().contains(abs)) ctx.minecraftDirs().add(abs);
+            }
+        }
+        for (String a : args) {
+            if (!a.toLowerCase(Locale.ROOT).startsWith("-dfabric.addmods=")) continue;
+            for (String e : a.substring(a.indexOf('=') + 1).split(java.io.File.pathSeparator)) {
+                if (e.isBlank()) continue;
+                Path p = Paths.get(e);
+                if (!p.isAbsolute() && userDir != null) p = Paths.get(userDir).resolve(p);
+                out.add(p.normalize());
+            }
+        }
+        return out;
+    }
 
     private static String safe(Report r, Call c) {
         try { return c.get(); }
@@ -160,9 +195,12 @@ public final class LiveJvmScanner implements Scanner {
                 r.add(Severity.MEDIUM, M + ".args", "Self-attach allowed (lets code inside the game load agents into itself)", tag + ": " + a);
             } else if (low.startsWith("-djava.system.class.loader") || low.startsWith("-djava.security.manager")) {
                 r.add(Severity.MEDIUM, M + ".args", "Custom system class loader / security manager", tag + ": " + a);
-            } else if (low.startsWith("-dfabric.addmods") || low.startsWith("-dfabric.loadmods") || low.startsWith("-dfml.coremods")
-                    || low.startsWith("-dfml.coremodslist") || low.startsWith("-dmixin.")) {
-                r.add(Severity.MEDIUM, M + ".args", "Extra mods / coremods injected through a system property", tag + ": " + a);
+            } else if (low.startsWith("-dfabric.addmods")) {
+                // Launchers (TLauncher, Prism, ...) use this to add e.g. Sodium. The listed jars are scanned
+                // by the mods/class checks, so this is informational only.
+                r.add(Severity.INFO, M + ".args", "Extra mod paths passed by the launcher (scanned like mods/)", tag + ": " + a);
+            } else if (low.startsWith("-dfml.coremods") || low.startsWith("-dfml.coremodslist")) {
+                r.add(Severity.MEDIUM, M + ".args", "Extra coremods injected through a system property", tag + ": " + a);
             } else if (low.contains("-xx:-useperfdata") || low.contains("+perfdisablesharedmem")) {
                 r.add(Severity.MEDIUM, M + ".args", "Performance data hidden (JVM invisible to jps/jcmd)", tag + ": " + a);
             } else if (ctx.rules().keywordHit(a) != null) {
@@ -266,6 +304,8 @@ public final class LiveJvmScanner implements Scanner {
                 s = Severity.CRITICAL; why = "Class loader belongs to a known cheat / suspicious name";
             } else if (type.equals("java.net.URLClassLoader") || type.equals("java.security.SecureClassLoader")) {
                 s = Severity.MEDIUM; why = "Generic JDK class loader created at runtime (used by injected loaders, but also by some mods)";
+            } else if (n == 0) {
+                s = Severity.LOW; why = "Unknown class loader without classes";
             } else {
                 s = Severity.HIGH; why = "Unknown custom class loader";
             }
@@ -274,7 +314,7 @@ public final class LiveJvmScanner implements Scanner {
         }
     }
 
-    private void checkClasses(ScanContext ctx, String tag, LoaderData data) {
+    private void checkClasses(ScanContext ctx, String tag, LoaderData data, ClassIndex index) {
         Rules rules = ctx.rules();
         boolean modded = data.hasModLoader();
         Map<String, List<String>> unknownPackages = new TreeMap<>();
@@ -286,9 +326,10 @@ public final class LiveJvmScanner implements Scanner {
                 if (c.startsWith("[")) continue;
                 String sig = rules.signatureHit(c);
                 if (sig != null) { signatureHits.computeIfAbsent(sig, k -> new ArrayList<>()).add(c + "  <- " + e.getKey()); continue; }
-                if (rules.isTrustedPackage(c)) continue;
+                if (rules.isTrustedPackage(c) || index.onClasspath(c)) continue;
                 String kw = rules.keywordHit(c);
                 if (kw != null) keywordHits.add(c + "  [" + kw + "]  <- " + e.getKey());
+                if (index.known(c)) continue; // shipped in a mod jar from the mods folder
                 int dot = c.lastIndexOf('.');
                 String pkg = dot < 0 ? "(default package)" : topPackage(c.substring(0, dot));
                 unknownPackages.computeIfAbsent(pkg, k -> new ArrayList<>()).add(c);
@@ -306,7 +347,7 @@ public final class LiveJvmScanner implements Scanner {
             List<String> defaultPkg = unknownPackages.get("(default package)");
             if (!modded) {
                 ctx.report().add(Severity.HIGH, M + ".classes",
-                        "Vanilla client has classes from packages that are not part of Minecraft or its libraries",
+                        "Vanilla client has classes that are not in any jar it was started with",
                         tag + " - no mod loader detected, so these were most likely injected:\n" + Util.limit(lines, 40));
             } else {
                 ctx.report().add(Severity.LOW, M + ".classes",
@@ -350,7 +391,7 @@ public final class LiveJvmScanner implements Scanner {
     }
 
     private void checkInstrumentation(ScanContext ctx, String tag, LoaderData loaders, String dynlibs,
-                                      String events, boolean staticAgent) {
+                                      String events, boolean staticAgent, ClassIndex index) {
         boolean implLoaded = loaders.isLoaded("sun.instrument.InstrumentationImpl");
         boolean libLoaded = dynlibs.toLowerCase(Locale.ROOT).matches("(?s).*(instrument\\.dll|libinstrument\\.so|libinstrument\\.dylib).*");
         String dllEvents = section(events, "Dll operation events");
@@ -369,7 +410,7 @@ public final class LiveJvmScanner implements Scanner {
             for (String c : e.getValue()) {
                 if (c.startsWith("sun.") || c.startsWith("jdk.") || c.startsWith("java.")) continue;
                 if (c.endsWith("Agent") || c.contains(".agent.") || c.endsWith("Premain") || c.endsWith("AgentMain")) {
-                    if (!ctx.rules().isTrustedPackage(c)) agentLike.add(c + "  <- " + e.getKey());
+                    if (!ctx.rules().isTrustedPackage(c) && !index.onClasspath(c)) agentLike.add(c + "  <- " + e.getKey());
                 }
             }
         }
@@ -405,15 +446,17 @@ public final class LiveJvmScanner implements Scanner {
             } else if (kw != null) {
                 ctx.report().add(Severity.HIGH, M + ".natives", "Native library with suspicious name (" + kw + ")", tag + ": " + lib);
             } else if (low.contains("jnativehook")) {
-                ctx.report().add(Severity.MEDIUM, M + ".natives",
-                        "Global keyboard/mouse hook library loaded in the game (used by autoclickers)", tag + ": " + lib);
+                ctx.report().add(Severity.INFO, M + ".natives",
+                        "Global keyboard/mouse hook library loaded in the game (used by autoclickers - allowed by default)", tag + ": " + lib);
+            } else if (ctx.rules().isTrustedNative(lib)) {
+                // known library extracted by a mod / Java library (voice chat codecs, imgui, lwjgl ...)
             } else if (low.contains("lwjgl") || low.contains("jna") || low.contains("\\natives\\") || lowFwd.contains("/natives/")
                     || low.contains("\\program files") || low.contains("nvidia") || low.contains("amd") || low.contains("discord")
                     || low.contains("obs-") || low.contains("steam") || low.contains("openal") || low.contains("glfw")) {
                 // expected / overlay libraries
             } else if (low.startsWith(tmp.replace('/', '\\')) || lowFwd.startsWith(tmp) || low.contains("\\temp\\") || low.contains("\\downloads\\")
                     || low.contains("\\desktop\\")) {
-                ctx.report().add(Severity.HIGH, M + ".natives", "Native library loaded from a temp/download/desktop folder", tag + ": " + lib);
+                ctx.report().add(Severity.MEDIUM, M + ".natives", "Unknown native library loaded from a temp/download/desktop folder", tag + ": " + lib);
             } else {
                 unknown.add(lib);
             }
@@ -424,7 +467,7 @@ public final class LiveJvmScanner implements Scanner {
 
     // ------------------------------------------------------------------ threads
 
-    private void checkThreads(ScanContext ctx, String tag, ThreadInfo[] infos, LoaderData loaders) {
+    private void checkThreads(ScanContext ctx, String tag, ThreadInfo[] infos, LoaderData loaders, ClassIndex index) {
         Rules rules = ctx.rules();
         boolean modded = loaders.hasModLoader();
         List<String> suspiciousNames = new ArrayList<>(), suspiciousStacks = new ArrayList<>(), all = new ArrayList<>();
@@ -436,11 +479,12 @@ public final class LiveJvmScanner implements Scanner {
             if (!name.equals("Timer hack thread") && rules.keywordHit(name) != null) suspiciousNames.add(name);
             for (StackTraceElement f : ti.getStackTrace()) {
                 String c = f.getClassName();
-                if (rules.signatureHit(c) != null || (!rules.isTrustedPackage(c) && rules.keywordHit(c) != null)) {
+                if (rules.signatureHit(c) != null
+                        || (!rules.isTrustedPackage(c) && !index.onClasspath(c) && rules.keywordHit(c) != null)) {
                     suspiciousStacks.add("\"" + name + "\" at " + f);
                     break;
                 }
-                if (!modded && !rules.isTrustedPackage(c)) {
+                if (!modded && !rules.isTrustedPackage(c) && !index.known(c)) {
                     suspiciousStacks.add("\"" + name + "\" runs code outside Minecraft/JDK: " + f);
                     break;
                 }

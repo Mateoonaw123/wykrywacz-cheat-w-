@@ -1,6 +1,7 @@
 package dev.acdetect.forensics;
 
 import dev.acdetect.core.Finding;
+import dev.acdetect.core.Rules;
 import dev.acdetect.core.ScanContext;
 import dev.acdetect.core.Scanner;
 import dev.acdetect.core.Severity;
@@ -56,10 +57,12 @@ public final class BamScanner implements Scanner {
                 } catch (Exception e) { continue; }
                 String exe = name.substring(name.lastIndexOf('\\') + 1);
                 boolean exists = existsOnAnyDrive(name);
-                String tool = ctx.rules().toolHit(exe), kw = ctx.rules().keywordHit(exe);
-                if (tool != null || kw != null) {
-                    ctx.report().add(Finding.at(exists ? Severity.HIGH : Severity.CRITICAL, M,
-                            "Injector / cheat / anti-forensic tool executed" + (exists ? "" : " and since DELETED"), name, when));
+                Rules.ToolHit hit = ctx.rules().classifyTool(exe);
+                if (hit != null) {
+                    Severity sev = Rules.toolSeverity(hit, ctx.inWindow(when));
+                    if (!exists && hit.kind() == Rules.ToolKind.CHEAT) sev = Severity.CRITICAL;
+                    ctx.report().add(Finding.at(sev, M,
+                            Rules.toolLabel(hit) + " executed" + (exists ? "" : " and since DELETED"), name, when));
                 } else if (ctx.inWindow(when) && !exists) {
                     deleted.add(when + "  " + name);
                 } else if (ctx.inWindow(when)) {

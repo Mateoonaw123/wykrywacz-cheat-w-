@@ -77,6 +77,7 @@ public final class Main {
             return;
         }
         if (mcDirs.isEmpty()) mcDirs.addAll(defaultMinecraftDirs());
+        mcDirs.replaceAll(p -> p.toAbsolutePath().normalize());
 
         Report report = new Report();
         ScanContext ctx = new ScanContext(report, Rules.loadDefault(ruleFiles), Duration.ofHours(hours),

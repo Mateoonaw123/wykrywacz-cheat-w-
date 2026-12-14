@@ -1,6 +1,7 @@
 package dev.acdetect.forensics;
 
 import dev.acdetect.core.Finding;
+import dev.acdetect.core.Rules;
 import dev.acdetect.core.ScanContext;
 import dev.acdetect.core.Scanner;
 import dev.acdetect.core.Severity;
@@ -48,11 +49,10 @@ public final class PrefetchScanner implements Scanner {
             String exe = name.contains("-") ? name.substring(0, name.lastIndexOf('-')) : name;
             Instant first = Util.created(p), last = Util.modified(p);
             if (first != null && (oldest == null || first.isBefore(oldest))) oldest = first;
-            String tool = ctx.rules().toolHit(exe);
-            String kw = ctx.rules().keywordHit(exe);
-            if (tool != null || kw != null) {
-                ctx.report().add(Finding.at(ctx.inWindow(last) ? Severity.HIGH : Severity.MEDIUM, M,
-                        "Injector / cheat / anti-forensic tool was executed (" + (tool != null ? tool : kw) + ")",
+            Rules.ToolHit hit = ctx.rules().classifyTool(exe);
+            if (hit != null) {
+                ctx.report().add(Finding.at(Rules.toolSeverity(hit, ctx.inWindow(last)), M,
+                        Rules.toolLabel(hit) + " was executed",
                         exe + "  first run ~" + first + ", last run ~" + last, last));
                 continue;
             }

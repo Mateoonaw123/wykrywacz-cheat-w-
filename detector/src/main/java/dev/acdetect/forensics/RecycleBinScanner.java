@@ -59,7 +59,8 @@ public final class RecycleBinScanner implements Scanner {
                 if (e == null) continue;
                 String file = e.path.substring(Math.max(e.path.lastIndexOf('\\'), e.path.lastIndexOf('/')) + 1);
                 String kw = ctx.rules().keywordHit(file);
-                String tool = ctx.rules().toolHit(file);
+                dev.acdetect.core.Rules.ToolHit th = ctx.rules().classifyTool(file);
+                String tool = th != null && th.kind() == dev.acdetect.core.Rules.ToolKind.CHEAT ? th.fragment() : null;
                 if (kw != null || tool != null || ctx.rules().signatureHit(e.path) != null) {
                     ctx.report().add(Finding.at(Severity.HIGH, M, "Cheat/injector-named file in Recycle Bin", e.path + " (" + e.size + " B)", e.deleted));
                 } else if (ctx.inWindow(e.deleted) && EXT.contains(Util.ext(file))) {

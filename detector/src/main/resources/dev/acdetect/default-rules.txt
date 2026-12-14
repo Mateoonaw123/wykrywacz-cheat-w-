@@ -7,15 +7,19 @@
 # signature:  package prefix of a known cheat client -> HIGH when present in memory or in a jar.
 # trusted-package: package prefix that is never reported as "unknown".
 # trusted-loader:  class loader implementation that is expected in a Minecraft JVM.
-# tool:       executable name fragment (lower case) of injectors / anti-forensic tools.
+# tool:       executable name fragment (lower case) of injectors / cheats -> HIGH whenever found.
+# antiforensic-tool: cleaners / wipers -> MEDIUM, HIGH when run inside the time window.
+# allowed-tool: permitted tools (e.g. autoclickers) -> INFO only.
+# dual-use-tool: legitimate tools that injectors also use (process managers) -> MEDIUM.
+# trusted-native: fragment of a native library path extracted to TEMP by normal Java libraries / mods.
+#
+# Note: "injector" is deliberately NOT a class keyword - Mixin calls its own classes Injector*,
+# so mods like owo-lib (TagInjector) or MixinSquared would be false positives.
 
 keyword: killaura
 keyword: aimbot
 keyword: aimassist
 keyword: triggerbot
-keyword: autoclicker
-keyword: autoclick
-keyword: clicker
 keyword: xray
 keyword: wallhack
 keyword: esp
@@ -28,7 +32,7 @@ keyword: bhop
 keyword: selfdestruct
 keyword: destruct
 keyword: cheat
-keyword: injector
+keyword: doomsday
 keyword: ghostclient
 keyword: clickgui
 keyword: reachhack
@@ -95,8 +99,8 @@ trusted-package: org.mozilla.
 trusted-loader: jdk.internal.loader.
 trusted-loader: jdk.internal.reflect.DelegatingClassLoader
 trusted-loader: jdk.internal.reflect.
-trusted-loader: net.fabricmc.loader.impl.launch.knot.KnotClassLoader
-trusted-loader: org.quiltmc.loader.impl.launch.knot.KnotClassLoader
+trusted-loader: net.fabricmc.loader.impl.launch.knot.
+trusted-loader: org.quiltmc.loader.impl.launch.knot.
 trusted-loader: cpw.mods.modlauncher.TransformingClassLoader
 trusted-loader: cpw.mods.cl.ModuleClassLoader
 trusted-loader: net.minecraftforge.securemodules.SecureModuleClassLoader
@@ -111,17 +115,44 @@ tool: cheatengine
 tool: xenos
 tool: extremeinjector
 tool: ghinjector
-tool: processhacker
-tool: systeminformer
-tool: autoclick
-tool: clicker
 tool: selfdestruct
 tool: destruct
-tool: sdelete
-tool: privazer
-tool: bleachbit
-tool: eraser
-tool: ccleaner
-tool: everything-cleaner
-tool: usnjrnl
-tool: prefetch
+tool: doomsday
+
+antiforensic-tool: sdelete
+antiforensic-tool: privazer
+antiforensic-tool: bleachbit
+antiforensic-tool: eraser
+antiforensic-tool: ccleaner
+antiforensic-tool: usnjrnl
+antiforensic-tool: prefetch
+antiforensic-tool: cleaner
+
+# allowed-tool: tools permitted on this server -> reported only as INFO.
+# Autoclickers are allowed by default; remove these lines (or use --rules) if your server forbids them.
+allowed-tool: autoclick
+allowed-tool: clicker
+
+dual-use-tool: processhacker
+dual-use-tool: systeminformer
+
+# Simple Voice Chat (henkelmax) codecs, imgui (Flashback etc.), common JNI libraries
+trusted-native: opus4j
+trusted-native: rnnoise4j
+trusted-native: speex4j
+trusted-native: lame4j
+trusted-native: imgui-java-natives
+trusted-native: imgui
+trusted-native: lwjgl
+trusted-native: jna
+trusted-native: jemalloc
+trusted-native: sqlite
+trusted-native: zstd-jni
+trusted-native: libzstd
+trusted-native: lz4-java
+trusted-native: snappy
+trusted-native: netty_
+trusted-native: discord
+trusted-native: jinput
+trusted-native: openal
+trusted-native: glfw

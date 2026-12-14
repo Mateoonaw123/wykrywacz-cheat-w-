@@ -96,9 +96,9 @@ public final class TempScanner implements Scanner {
         }
         if (!EXT.contains(ext) || !ctx.inWindow(t)) return;
         if (low.contains("jnativehook")) {
-            ctx.report().add(Finding.at(Severity.MEDIUM, M,
-                    "JNativeHook library unpacked recently (global input hook used by external autoclickers)", p.toString(), t));
-        } else if (low.contains("lwjgl") || low.contains("jna") || low.contains("netty") || low.contains("sqlite")
+            ctx.report().add(Finding.at(Severity.INFO, M,
+                    "JNativeHook library unpacked recently (global input hook used by autoclickers - allowed by default)", p.toString(), t));
+        } else if (ctx.rules().isTrustedNative(low) || low.contains("lwjgl") || low.contains("jna") || low.contains("netty") || low.contains("sqlite")
                 || low.contains("hsperfdata") || low.contains("\\microsoft") || low.contains("nvidia") || low.contains("mozilla")
                 || low.contains("chrome") || low.contains("discord") || low.contains("acdetect")) {
             // benign, frequently extracted natives

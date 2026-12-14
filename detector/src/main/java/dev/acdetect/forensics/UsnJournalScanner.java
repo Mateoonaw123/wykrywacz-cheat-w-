@@ -95,7 +95,9 @@ public final class UsnJournalScanner implements Scanner {
             String ext = Util.ext(name);
             String lowName = name.toLowerCase(Locale.ROOT);
             String kw = ctx.rules().keywordHit(name);
-            String tool = ext.equals("exe") || ext.equals("pf") ? ctx.rules().toolHit(name) : null;
+            dev.acdetect.core.Rules.ToolHit th = ext.equals("exe") || ext.equals("pf") ? ctx.rules().classifyTool(name) : null;
+            String tool = th != null && th.kind() != dev.acdetect.core.Rules.ToolKind.ALLOWED
+                    && th.kind() != dev.acdetect.core.Rules.ToolKind.DUAL_USE ? th.fragment() : null;
             String when = ts == null ? "?" : ts.toString();
             if (delete && ext.equals("pf")) add(buckets, "CRITICAL|Prefetch files deleted (anti-forensics)", when + "  " + name);
             else if (delete && (kw != null || tool != null)) add(buckets, "CRITICAL|Cheat/injector-named file deleted", when + "  " + name);

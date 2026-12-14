@@ -49,7 +49,7 @@ public final class MinecraftDirScanner implements Scanner {
             ctx.report().note(M, "No Minecraft directory found (use --mc-dir <path>).");
             return;
         }
-        for (Path dir : ctx.minecraftDirs()) {
+        for (Path dir : new java.util.ArrayList<>(ctx.minecraftDirs())) {
             if (!Files.isDirectory(dir)) { ctx.report().note(M, "Not a directory: " + dir); continue; }
             ctx.report().note(M, "Scanning " + dir);
             scanRoot(ctx, dir);
@@ -63,7 +63,10 @@ public final class MinecraftDirScanner implements Scanner {
         try (Stream<Path> s = Files.list(dir)) {
             s.filter(Files::isRegularFile).forEach(p -> {
                 String ext = Util.ext(p.getFileName().toString());
-                if (Set3.BIN.contains(ext)) {
+                String lowName = p.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (Set3.BIN.contains(ext) && (lowName.contains("launcher") || lowName.contains("tlauncher"))) {
+                    ctx.report().add(Finding.at(Severity.INFO, M, "Launcher executable in the game folder", p.toString(), Util.touched(p)));
+                } else if (Set3.BIN.contains(ext)) {
                     ctx.report().add(Finding.at(Severity.MEDIUM, M, "Executable/library file directly in the game folder",
                             p.toString(), Util.touched(p)));
                 }
