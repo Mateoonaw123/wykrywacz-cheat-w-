@@ -7,12 +7,6 @@ import dev.acdetect.core.Severity;
 import dev.acdetect.core.Util;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.chrono.IsoChronology;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -32,18 +26,6 @@ public final class UsnJournalScanner implements Scanner {
             REASON_RENAME_OLD = 0x1000, REASON_RENAME_NEW = 0x2000;
     private static final Set<String> EXT = Set.of("jar", "dll", "exe", "class", "pf", "log", "gz", "bat", "ps1", "vbs", "sys");
 
-    private final List<DateTimeFormatter> formats = new ArrayList<>();
-
-    public UsnJournalScanner() {
-        String local = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, FormatStyle.MEDIUM,
-                IsoChronology.INSTANCE, Locale.getDefault());
-        for (String p : new String[]{local, "M/d/yyyy h:mm:ss a", "M/d/yyyy H:mm:ss", "d.M.yyyy H:mm:ss", "dd.MM.yyyy HH:mm:ss",
-                "yyyy-MM-dd HH:mm:ss", "d/M/yyyy H:mm:ss", "dd/MM/yyyy HH:mm:ss"}) {
-            try { formats.add(DateTimeFormatter.ofPattern(p, Locale.getDefault())); } catch (IllegalArgumentException ignored) { }
-            try { formats.add(DateTimeFormatter.ofPattern(p, Locale.US)); } catch (IllegalArgumentException ignored) { }
-        }
-    }
-
     @Override public String id() { return M; }
 
     @Override
@@ -61,7 +43,7 @@ public final class UsnJournalScanner implements Scanner {
             return;
         }
         if (!ctx.deepUsn()) {
-            ctx.report().note(M, "Journal is active. Full journal read skipped - add --usn to read it (can take a few minutes).");
+            ctx.report().note(M, "Journal is active. Full journal read skipped - add --usn (default in game-session mode).");
             return;
         }
         readJournal(ctx, drive);
@@ -152,30 +134,7 @@ public final class UsnJournalScanner implements Scanner {
         }
     }
 
-    Instant parseTime(String s) {
-        if (s == null || s.isBlank()) return null;
-        String t = s.strip();
-        for (DateTimeFormatter f : formats) {
-            try { return LocalDateTime.parse(t, f).atZone(ZoneId.systemDefault()).toInstant(); }
-            catch (Exception ignored) { }
-        }
-        return null;
-    }
+    Instant parseTime(String s) { return Util.parseLocalTime(s); }
 
-    /** Minimal CSV splitter supporting quoted fields. */
-    static List<String> csv(String line) {
-        List<String> out = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean q = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                if (q && i + 1 < line.length() && line.charAt(i + 1) == '"') { cur.append('"'); i++; }
-                else q = !q;
-            } else if (c == ',' && !q) { out.add(cur.toString()); cur.setLength(0); }
-            else cur.append(c);
-        }
-        out.add(cur.toString());
-        return out;
-    }
+    static List<String> csv(String line) { return Util.csv(line); }
 }

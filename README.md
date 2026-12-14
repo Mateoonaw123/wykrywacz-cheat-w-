@@ -36,7 +36,7 @@ Jeśli `./gradlew` zgłasza „Permission denied”: `chmod +x gradlew`.
 ## Użycie
 
 ```bash
-java -jar mc-inject-detector-0.1.0.jar                # live + forensics, okno 24h
+java -jar mc-inject-detector-0.1.0.jar                # live + forensics, od startu obecnej gry
 java -jar mc-inject-detector-0.1.0.jar live           # tylko działająca gra
 java -jar mc-inject-detector-0.1.0.jar forensics --hours 6 --usn --json raport.json
 java -jar mc-inject-detector-0.1.0.jar live --pid 12345   # konkretna JVM
@@ -47,6 +47,25 @@ Na Windows najprościej: `scripts\scan-windows.bat` (sam poprosi o administrator
 
 Kod wyjścia: `0` brak wskaźników MEDIUM+, `1` do przejrzenia, `2` HIGH/CRITICAL, `3` błąd argumentów.
 
+## Tryb sesji gry (domyślny)
+
+Gdy Minecraft jest uruchomiony, detektor sprawdza **tylko launcher i katalog gry, na którym teraz grasz**
+(`--gameDir` procesu gry, jego `mods/` i `fabric.addMods`). Raportuje też **tylko zdarzenia od chwili uruchomienia
+tego procesu gry**. Wszystko starsze z Prefetch, BAM, USN, LastActivityView, temp, kosza i logów zdarzeń jest
+odrzucane. Zawartość zainstalowanych modów jest sprawdzana zawsze, bo jest ładowana w obecnej sesji.
+Dłuższe okno włączysz przez `--hours 24` (albo `-Hours 24` w `scan.ps1`), a gdy gra nie działa, okno wynosi 24 h.
+
+W tym trybie korzystamy z trzech źródeł:
+
+| Źródło | Jak jest użyte |
+|---|---|
+| **USN journal** (NTFS) | domyślnie pełny odczyt `fsutil usn readjournal`, filtrowany od startu gry: usunięte jar/dll/exe/.pf/logi, pliki o nazwach cheatów, dziennik wyczyszczony w trakcie sesji |
+| **LastActivityView** (NirSoft) | `LastActivityView.exe /scomma`. Uruchomione programy, otwarte jar/dll/exe i crashe od startu gry, a także narzędzia z list `tool`/`antiforensic-tool`. `scan.ps1` pobiera narzędzie do `%LOCALAPPDATA%\acdetect\lav\`, a ścieżkę możesz też podać przez `--lav` |
+| **System Informer: Memory → Strings** | to samo wyszukiwanie robione automatycznie: pamięć procesu gry (i procesów z `--mem-process`, np. `explorer.exe`) jest przeszukiwana pod kątem stringów z `memory-strings.txt` (ASCII i UTF-16, tylko odczyt, przez `ReadProcessMemory`). Trafienie w procesie gry daje CRITICAL. Własne stringi dodasz przez `--strings plik.txt`, a stringi krótsze niż 6 znaków są pomijane |
+
+Ręcznie w System Informerze: proces `javaw.exe` → Properties → Memory → Strings → zaznacz „Private” i „Image”,
+min. długość 6 → Filter → wklej string. Moduły (DLL) i wątki gry sprawdza też skan live.
+
 ## Uruchomienie z PowerShella jednym poleceniem
 
 Wystarczy wkleić do PowerShella (pliki są w folderze `dist/` tego repo):
@@ -55,10 +74,10 @@ Wystarczy wkleić do PowerShella (pliki są w folderze `dist/` tego repo):
 irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1 | iex
 ```
 
-Z parametrami (`-Mode all|live|forensics`, `-Hours`, `-Usn`, `-McDir`):
+Z parametrami (`-Mode all|live|forensics`, `-Hours`, `-McDir`, `-MemProcess`, `-NoMemory`, `-NoLastActivityView`):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -Mode live -Hours 6
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -MemProcess explorer.exe
 ```
 
 Skrypt sam poprosi o administratora, znajdzie JDK z `jdk.attach` (a jeśli go nie ma, pobierze przenośny
@@ -122,6 +141,8 @@ Statycznie: dodaj w launcherze argument JVM `-javaagent:C:\ścieżka\acdetect-te
 
 ## Ograniczenia
 
+- Skan pamięci i LastActivityView były testowane tylko pod kątem kompilacji (C# kompiluje się w PowerShellu),
+  nie na Windows. Windows Defender czasem oznacza narzędzia NirSoft jako „PUA”; wtedy moduł LastActivityView jest pomijany.
 - **Moduły Windows (prefetch, USN, kosz, BAM, event log) nie były jeszcze uruchomione na Windows** — skompilowane i
   przetestowane tylko na Linuksie. Format daty w `fsutil usn readjournal ... csv` zależy od języka systemu; parser
   próbuje kilku formatów, a gdy żaden nie pasuje, filtr czasu dla USN nie działa (rekordy są wtedy brane bez okna).

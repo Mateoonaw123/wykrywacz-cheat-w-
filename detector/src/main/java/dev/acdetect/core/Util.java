@@ -81,6 +81,47 @@ public final class Util {
         return m.isAfter(c) ? m : c;
     }
 
+    private static final java.util.List<java.time.format.DateTimeFormatter> LOCAL_FORMATS = new ArrayList<>();
+    static {
+        String local = java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+                java.time.format.FormatStyle.SHORT, java.time.format.FormatStyle.MEDIUM,
+                java.time.chrono.IsoChronology.INSTANCE, java.util.Locale.getDefault());
+        for (String p : new String[]{local, "dd.MM.yyyy HH:mm:ss", "d.M.yyyy H:mm:ss", "M/d/yyyy h:mm:ss a", "M/d/yyyy H:mm:ss",
+                "yyyy-MM-dd HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "d/M/yyyy H:mm:ss", "dd-MM-yyyy HH:mm:ss"}) {
+            for (java.util.Locale l : new java.util.Locale[]{java.util.Locale.getDefault(), java.util.Locale.US}) {
+                try { LOCAL_FORMATS.add(java.time.format.DateTimeFormatter.ofPattern(p, l)); } catch (IllegalArgumentException ignored) { }
+            }
+        }
+    }
+
+    /** Parses a local date-time as printed by Windows tools (fsutil, NirSoft) in the system locale. */
+    public static Instant parseLocalTime(String s) {
+        if (s == null || s.isBlank()) return null;
+        String t = s.strip();
+        for (java.time.format.DateTimeFormatter f : LOCAL_FORMATS) {
+            try { return java.time.LocalDateTime.parse(t, f).atZone(java.time.ZoneId.systemDefault()).toInstant(); }
+            catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    /** Minimal CSV splitter supporting quoted fields. */
+    public static List<String> csv(String line) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean q = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                if (q && i + 1 < line.length() && line.charAt(i + 1) == '"') { cur.append('"'); i++; }
+                else q = !q;
+            } else if (c == ',' && !q) { out.add(cur.toString()); cur.setLength(0); }
+            else cur.append(c);
+        }
+        out.add(cur.toString());
+        return out;
+    }
+
     public static String ext(String name) {
         int i = name.lastIndexOf('.');
         return i < 0 ? "" : name.substring(i + 1).toLowerCase(java.util.Locale.ROOT);

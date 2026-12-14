@@ -5,20 +5,24 @@
     irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1 | iex
 
   Z parametrami:
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -Mode live -Hours 6 -Usn
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/scan.ps1))) -MemProcess explorer.exe
 
   Lokalnie:
     powershell -ExecutionPolicy Bypass -File .\scan.ps1 -Mode all
 
   Co robi:
     1. podnosi uprawnienia do administratora (Prefetch, USN, BAM),
-    2. szuka JDK 17+ z modulem jdk.attach; jesli brak - pobiera przenosny Temurin JDK 21 do %LOCALAPPDATA%\acdetect\jdk,
+    2. pobiera NirSoft LastActivityView do %LOCALAPPDATA%\acdetect\lav (jesli go nie ma),
+    2b. szuka JDK 17+ z modulem jdk.attach; jesli brak - pobiera przenosny Temurin JDK 21 do %LOCALAPPDATA%\acdetect\jdk,
     3. pobiera mc-inject-detector.jar (lub uzywa lezacego obok skryptu),
     4. uruchamia skan i zapisuje raport JSON na pulpicie.
 #>
 param(
     [ValidateSet('all', 'live', 'forensics')] [string] $Mode = 'all',
-    [int] $Hours = 24,
+    [int] $Hours = 0,          # 0 = tylko od startu obecnej gry (tryb sesji)
+    [string[]] $MemProcess = @(),
+    [switch] $NoMemory,
+    [switch] $NoLastActivityView,
     [switch] $Usn,
     [string] $McDir = '',
     [string] $BaseUrl = 'https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist'
@@ -41,6 +45,9 @@ if (-not $isAdmin) {
     }
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', "`"$self`"", '-Mode', $Mode, '-Hours', $Hours, '-BaseUrl', $BaseUrl)
     if ($Usn) { $argList += '-Usn' }
+    if ($NoMemory) { $argList += '-NoMemory' }
+    if ($NoLastActivityView) { $argList += '-NoLastActivityView' }
+    if ($MemProcess.Count -gt 0) { $argList += @('-MemProcess', ($MemProcess -join ',')) }
     if ($McDir) { $argList += @('-McDir', "`"$McDir`"") }
     Write-Host 'Uruchamiam ponownie jako administrator...' -ForegroundColor Yellow
     try {
@@ -91,10 +98,28 @@ if (-not $jar) {
     Invoke-WebRequest -UseBasicParsing "$BaseUrl/mc-inject-detector.jar" -OutFile $jar
 }
 
+# --- 3b. NirSoft LastActivityView ----------------------------------------------------------------
+$lav = Join-Path $Home_ 'lav\LastActivityView.exe'
+if (-not $NoLastActivityView -and -not (Test-Path $lav)) {
+    try {
+        Write-Host 'Pobieram LastActivityView (NirSoft)...' -ForegroundColor Cyan
+        $lavZip = Join-Path $Home_ 'lastactivityview.zip'
+        Invoke-WebRequest -UseBasicParsing 'https://www.nirsoft.net/utils/lastactivityview.zip' -OutFile $lavZip
+        Expand-Archive -Path $lavZip -DestinationPath (Join-Path $Home_ 'lav') -Force
+        Remove-Item $lavZip
+    } catch {
+        Write-Host "Nie udalo sie pobrac LastActivityView ($($_.Exception.Message)) - ten modul zostanie pominiety." -ForegroundColor Yellow
+    }
+}
+
 # --- 4. scan -----------------------------------------------------------------------------------
 $report = Join-Path ([Environment]::GetFolderPath('Desktop')) ("acdetect-report-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
-$args_ = @('-jar', $jar, $Mode, '--hours', $Hours, '--json', $report)
+$args_ = @('-jar', $jar, $Mode, '--json', $report)
+if ($Hours -gt 0) { $args_ += @('--hours', $Hours) }
 if ($Usn) { $args_ += '--usn' }
+if ($NoMemory) { $args_ += '--no-memory' }
+if (-not $NoLastActivityView -and (Test-Path $lav)) { $args_ += @('--lav', $lav) }
+foreach ($p in $MemProcess) { foreach ($q in ($p -split ',')) { if ($q) { $args_ += @('--mem-process', $q) } } }
 if ($McDir) { $args_ += @('--mc-dir', $McDir) }
 & $java @args_
 $code = $LASTEXITCODE

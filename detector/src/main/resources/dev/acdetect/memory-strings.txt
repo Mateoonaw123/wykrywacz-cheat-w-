@@ -1,0 +1,25 @@
+## Strings searched in the memory of the game JVM (and --mem-process processes), like System Informer
+## Process -> Memory -> Strings. One string per line, exact and case-sensitive. Lines starting with "## " are comments.
+## Strings shorter than 6 characters are skipped (too many accidental matches in a multi-GB Java heap).
+## Add your own with --strings <file> (same format).
+##
+## Strings provided by the project owner (2026-12-14) as System Informer signatures:
+xVl,#WK
+#@_]D$f7+:!s
+8\cW!0voReLAd;
+Dwm2V[Kw
+]yBU]Ick
++$s&BL P
+pkohge
+^DkgZblK
+![D'W7&
+YS<3]$],4 1_dNp&q
+:b_feVh8WbFW
+HOEHv3xZ
+OV$@jgxo&q1Wv\EW(
+xiO_kZEdFglDch
+hn#^K=9e52ijC
+i2nkhYbY
+CkN^dlN32F
+BucAv@7NaJeb!oNH10
+q5t

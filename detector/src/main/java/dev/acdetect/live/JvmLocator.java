@@ -29,6 +29,35 @@ public final class JvmLocator {
 
     private JvmLocator() {}
 
+    /** Currently running game: its JVM pids, the earliest start time and the --gameDir folders. */
+    public record GameSession(List<Long> pids, java.time.Instant started, List<java.nio.file.Path> gameDirs) {}
+
+    public static GameSession detectSession(Long forcedPid) {
+        List<Long> pids = new ArrayList<>();
+        List<java.nio.file.Path> dirs = new ArrayList<>();
+        java.time.Instant start = null;
+        long self = ProcessHandle.current().pid();
+        for (VirtualMachineDescriptor d : VirtualMachine.list()) {
+            long pid;
+            try { pid = Long.parseLong(d.id()); } catch (NumberFormatException e) { continue; }
+            if (pid == self) continue;
+            if (forcedPid != null ? pid != forcedPid : !looksLikeMinecraft(d.displayName())) continue;
+            pids.add(pid);
+            java.util.Optional<java.time.Instant> st = ProcessHandle.of(pid).flatMap(h -> h.info().startInstant());
+            if (st.isPresent() && (start == null || st.get().isBefore(start))) start = st.get();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("--gameDir\\s+(.+?)(?=\\s+--|$)").matcher(d.displayName());
+            if (m.find()) {
+                java.nio.file.Path g = java.nio.file.Paths.get(m.group(1).strip()).toAbsolutePath().normalize();
+                if (!dirs.contains(g)) dirs.add(g);
+            }
+        }
+        if (forcedPid != null && pids.isEmpty()) {
+            pids.add(forcedPid);
+            start = ProcessHandle.of(forcedPid).flatMap(h -> h.info().startInstant()).orElse(null);
+        }
+        return new GameSession(pids, start, dirs);
+    }
+
     public static boolean looksLikeMinecraft(String text) {
         if (text == null) return false;
         String s = text.toLowerCase(Locale.ROOT);

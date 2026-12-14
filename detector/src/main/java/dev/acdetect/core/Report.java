@@ -21,7 +21,16 @@ public final class Report {
     private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
     private final Instant started = Instant.now();
 
-    public void add(Finding f) { findings.add(f); }
+    private volatile Instant cutoff;
+
+    /** In game-session mode: findings with a timestamp before this instant are dropped. */
+    public void setCutoff(Instant cutoff) { this.cutoff = cutoff; }
+
+    public void add(Finding f) {
+        Instant c = cutoff;
+        if (c != null && f.when() != null && f.when().isBefore(c)) return;
+        findings.add(f);
+    }
 
     public void add(Severity s, String module, String title, String detail) {
         add(Finding.of(s, module, title, detail));

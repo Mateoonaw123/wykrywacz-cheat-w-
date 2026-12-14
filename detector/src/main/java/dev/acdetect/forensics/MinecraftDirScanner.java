@@ -1,6 +1,5 @@
 package dev.acdetect.forensics;
 
-import dev.acdetect.core.Finding;
 import dev.acdetect.core.Rules;
 import dev.acdetect.core.ScanContext;
 import dev.acdetect.core.Scanner;
@@ -74,6 +73,16 @@ public final class MinecraftDirScanner implements Scanner {
         } catch (IOException ignored) { }
     }
 
+    private static final class Finding {
+        /** Jar-content findings describe current state: timestamp goes into the text, not the cutoff. */
+        static dev.acdetect.core.Finding atFile(Severity s, String m, String title, String detail, Instant t) {
+            return dev.acdetect.core.Finding.of(s, m, title, detail + (t != null ? "\n(file last changed " + t + ")" : ""));
+        }
+        static dev.acdetect.core.Finding at(Severity s, String m, String title, String detail, Instant t) {
+            return dev.acdetect.core.Finding.at(s, m, title, detail, t);
+        }
+    }
+
     private static final class Set3 { static final java.util.Set<String> BIN = java.util.Set.of("dll", "exe", "jar", "class", "so", "dylib", "bat", "ps1"); }
 
     private void scanVersions(ScanContext ctx, Path versions) {
@@ -109,7 +118,7 @@ public final class MinecraftDirScanner implements Scanner {
     private void inspectJar(ScanContext ctx, Path jar, Instant t, boolean isMod) {
         Rules rules = ctx.rules();
         String fileKw = rules.keywordHit(jar.getFileName().toString());
-        if (fileKw != null) ctx.report().add(Finding.at(Severity.HIGH, M, "Jar name contains '" + fileKw + "'", jar.toString(), t));
+        if (fileKw != null) ctx.report().add(Finding.atFile(Severity.HIGH, M, "Jar name contains '" + fileKw + "'", jar.toString(), t));
         List<String> sigHits = new ArrayList<>(), kwHits = new ArrayList<>();
         boolean hasModMeta = false, hasMinecraft = false, hasAgentManifest = false;
         int classes = 0, rootObf = 0;
@@ -138,21 +147,21 @@ public final class MinecraftDirScanner implements Scanner {
                 if (kw != null && kwHits.size() < 20) kwHits.add(cls + " [" + kw + "]");
             }
         } catch (IOException e) {
-            ctx.report().add(Finding.at(Severity.MEDIUM, M, "Unreadable / corrupted jar (could be encrypted or deliberately broken)",
+            ctx.report().add(Finding.atFile(Severity.MEDIUM, M, "Unreadable / corrupted jar (could be encrypted or deliberately broken)",
                     jar + ": " + e.getMessage(), t));
             return;
         }
-        if (!sigHits.isEmpty()) ctx.report().add(Finding.at(Severity.CRITICAL, M, "Known cheat client code inside jar",
+        if (!sigHits.isEmpty()) ctx.report().add(Finding.atFile(Severity.CRITICAL, M, "Known cheat client code inside jar",
                 jar + "\n" + Util.limit(sigHits, 10), t));
-        if (!kwHits.isEmpty()) ctx.report().add(Finding.at(Severity.HIGH, M, "Cheat-related class names inside jar",
+        if (!kwHits.isEmpty()) ctx.report().add(Finding.atFile(Severity.HIGH, M, "Cheat-related class names inside jar",
                 jar + "\n" + Util.limit(kwHits, 15), t));
-        if (hasAgentManifest) ctx.report().add(Finding.at(isMod ? Severity.HIGH : Severity.MEDIUM, M,
+        if (hasAgentManifest) ctx.report().add(Finding.atFile(isMod ? Severity.HIGH : Severity.MEDIUM, M,
                 "Jar is a Java agent (manifest has Agent-Class / Premain-Class)", jar.toString(), t));
-        if (isMod && !hasModMeta && classes > 0) ctx.report().add(Finding.at(Severity.MEDIUM, M,
+        if (isMod && !hasModMeta && classes > 0) ctx.report().add(Finding.atFile(Severity.MEDIUM, M,
                 "Jar in mods has no mod metadata (not a real Fabric/Forge/Quilt mod)", jar + " (" + classes + " classes)", t));
-        if (isMod && rootObf > 20) ctx.report().add(Finding.at(Severity.MEDIUM, M,
+        if (isMod && rootObf > 20) ctx.report().add(Finding.atFile(Severity.MEDIUM, M,
                 "Heavily obfuscated jar (" + rootObf + " short root-level classes)", jar.toString(), t));
-        if (!isMod && !hasMinecraft && classes > 0) ctx.report().add(Finding.at(Severity.MEDIUM, M,
+        if (!isMod && !hasMinecraft && classes > 0) ctx.report().add(Finding.atFile(Severity.MEDIUM, M,
                 "Version folder jar does not contain Minecraft classes", jar.toString(), t));
     }
 

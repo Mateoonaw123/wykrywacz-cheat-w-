@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -34,10 +35,17 @@ public final class Main {
 
             options:
               --pid <pid>        inspect this JVM even if it does not look like Minecraft
-              --hours <n>        time window for "recent" activity (default 24)
-              --mc-dir <path>    game directory to inspect (repeatable; default: standard .minecraft)
+              (default)          GAME-SESSION MODE: if Minecraft is running, only the launcher/game directory you are
+                                 playing on and only events since that game process started are reported
+              --hours <n>        use a fixed window of n hours instead (also scans the default .minecraft)
+              --mc-dir <path>    game directory to inspect (repeatable)
+              --lav <path>       NirSoft LastActivityView.exe (default: %LOCALAPPDATA%\\acdetect\\lav\\)
+              --strings <file>   extra memory strings, one per line (System Informer "Strings" search)
+              --mem-process <n>  also search memory of processes with this exe name (repeatable, e.g. explorer.exe)
+              --no-memory        skip the memory string search
+              --no-usn           skip reading the full USN journal
               --rules <file>     extra rule file (same format as default-rules.txt)
-              --usn              read the full NTFS USN journal (Windows, admin, slow)
+              --usn              read the full NTFS USN journal (default in game-session mode)
               --min <severity>   hide findings below INFO|LOW|MEDIUM|HIGH|CRITICAL (default LOW)
               --json <file>      also write a JSON report
               --verbose          include extra INFO findings (all threads, all BAM entries)
@@ -48,7 +56,11 @@ public final class Main {
     public static void main(String[] argv) throws Exception {
         String mode = "all";
         Long pid = null;
-        long hours = 24;
+        Long hours = null;
+        Path lav = null;
+        List<Path> stringFiles = new ArrayList<>();
+        List<String> memProcesses = new ArrayList<>();
+        boolean noMemory = false, noUsn = false;
         List<Path> mcDirs = new ArrayList<>(), ruleFiles = new ArrayList<>();
         Path json = null;
         boolean usn = false, verbose = false;
@@ -60,6 +72,11 @@ public final class Main {
                     case "live", "forensics", "all" -> mode = a;
                     case "--pid" -> pid = Long.parseLong(argv[++i]);
                     case "--hours" -> hours = Long.parseLong(argv[++i]);
+                    case "--lav" -> lav = Paths.get(argv[++i]);
+                    case "--strings" -> stringFiles.add(Paths.get(argv[++i]));
+                    case "--mem-process" -> memProcesses.add(argv[++i].toLowerCase(Locale.ROOT));
+                    case "--no-memory" -> noMemory = true;
+                    case "--no-usn" -> noUsn = true;
                     case "--mc-dir" -> mcDirs.add(Paths.get(argv[++i]));
                     case "--rules" -> ruleFiles.add(Paths.get(argv[++i]));
                     case "--json" -> json = Paths.get(argv[++i]);
@@ -76,20 +93,46 @@ public final class Main {
             System.exit(3);
             return;
         }
-        if (mcDirs.isEmpty()) mcDirs.addAll(defaultMinecraftDirs());
-        mcDirs.replaceAll(p -> p.toAbsolutePath().normalize());
-
         Report report = new Report();
-        ScanContext ctx = new ScanContext(report, Rules.loadDefault(ruleFiles), Duration.ofHours(hours),
-                mcDirs, pid, usn, verbose);
+        dev.acdetect.live.JvmLocator.GameSession session = dev.acdetect.live.JvmLocator.detectSession(pid);
+        boolean sessionMode = hours == null && session.started() != null;
+        Instant since;
+        if (sessionMode) {
+            since = session.started();
+            report.setCutoff(since);
+            if (mcDirs.isEmpty()) mcDirs.addAll(session.gameDirs()); // live scan adds user.dir / --gameDir too
+            report.note("main", "GAME-SESSION MODE: only events since the game started at " + since
+                    + " (pid " + session.pids() + "). Use --hours <n> for a longer window.");
+        } else {
+            since = Instant.now().minus(Duration.ofHours(hours == null ? 24 : hours));
+            if (mcDirs.isEmpty()) mcDirs.addAll(defaultMinecraftDirs());
+            if (hours == null) report.note("main", "No running Minecraft found - using a 24 h window.");
+        }
+        mcDirs.replaceAll(p -> p.toAbsolutePath().normalize());
+        List<Long> memPids = new ArrayList<>();
+        if (!memProcesses.isEmpty()) {
+            ProcessHandle.allProcesses().forEach(ph -> {
+                String exe = ph.info().command().orElse("").toLowerCase(Locale.ROOT).replace('\\', '/');
+                String name = exe.substring(exe.lastIndexOf('/') + 1);
+                if (memProcesses.contains(name)) memPids.add(ph.pid());
+            });
+        }
+        List<String> memStrings = noMemory ? List.of() : dev.acdetect.live.MemoryStringScanner.load(stringFiles);
+        ScanContext ctx = new ScanContext(report, Rules.loadDefault(ruleFiles), since, sessionMode,
+                java.util.Collections.synchronizedList(mcDirs), session.pids(), pid,
+                !noUsn && (usn || sessionMode), verbose, memStrings, memPids, lav);
 
         List<Scanner> scanners = new ArrayList<>();
-        if (!mode.equals("forensics")) scanners.add(new LiveJvmScanner());
+        if (!mode.equals("forensics")) {
+            scanners.add(new LiveJvmScanner());
+            if (!noMemory) scanners.add(new dev.acdetect.live.MemoryStringScanner());
+        }
         if (!mode.equals("live")) {
             scanners.add(new MinecraftDirScanner());
             scanners.add(new TempScanner());
             scanners.add(new PrefetchScanner());
             scanners.add(new UsnJournalScanner());
+            scanners.add(new dev.acdetect.forensics.LastActivityViewScanner());
             scanners.add(new RecycleBinScanner());
             scanners.add(new BamScanner());
             scanners.add(new EventLogScanner());
