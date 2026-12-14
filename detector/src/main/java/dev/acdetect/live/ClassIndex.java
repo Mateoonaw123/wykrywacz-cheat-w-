@@ -24,12 +24,16 @@ final class ClassIndex {
     final Set<String> mods = new HashSet<>();
     int jars;
 
-    static ClassIndex build(String javaClassPath, java.util.List<Path> modPaths) {
+    static ClassIndex build(String javaClassPath, java.util.List<Path> modPaths) { return build(javaClassPath, modPaths, null); }
+
+    /** @param userDir the target JVM's working directory - relative class path entries are resolved against it */
+    static ClassIndex build(String javaClassPath, java.util.List<Path> modPaths, String userDir) {
         ClassIndex idx = new ClassIndex();
         if (javaClassPath != null) {
             for (String e : javaClassPath.split(java.io.File.pathSeparator)) {
                 if (e.isBlank()) continue;
                 Path p = Paths.get(e);
+                if (!p.isAbsolute() && userDir != null) p = Paths.get(userDir).resolve(p);
                 if (Files.isDirectory(p)) idx.indexDir(p, idx.classpath);
                 else if (e.toLowerCase().endsWith(".jar")) idx.indexJar(p, idx.classpath);
             }

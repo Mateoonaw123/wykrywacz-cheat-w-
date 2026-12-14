@@ -95,7 +95,7 @@ public final class LiveJvmScanner implements Scanner {
                 LoaderData loaders = parseClassLoaders(safe(report, () -> dcmd.run("vmClassloaders", "show-classes")));
                 checkClassLoaders(ctx, tag, loaders);
                 List<Path> modPaths = modPaths(ctx, sys, args);
-                ClassIndex index = ClassIndex.build(sys.getProperty("java.class.path"), modPaths);
+                ClassIndex index = ClassIndex.build(sys.getProperty("java.class.path"), modPaths, sys.getProperty("user.dir"));
                 report.note(M, tag + ": indexed " + index.classpath.size() + " class-path classes and "
                         + index.mods.size() + " mod classes from " + index.jars + " jars");
                 checkClasses(ctx, tag, loaders, index);
@@ -212,7 +212,9 @@ public final class LiveJvmScanner implements Scanner {
             if (entry.isBlank()) continue;
             String hit = ctx.rules().keywordHit(entry);
             if (hit != null) r.add(Severity.HIGH, M + ".classpath", "Suspicious class path entry (" + hit + ")", tag + ": " + entry);
-            if (!Files.exists(Paths.get(entry))) {
+            Path cpEntry = Paths.get(entry);
+            if (!cpEntry.isAbsolute() && sys.getProperty("user.dir") != null) cpEntry = Paths.get(sys.getProperty("user.dir")).resolve(cpEntry);
+            if (!Files.exists(cpEntry)) {
                 r.add(Severity.MEDIUM, M + ".classpath", "Class path entry no longer exists on disk", tag + ": " + entry);
             }
         }

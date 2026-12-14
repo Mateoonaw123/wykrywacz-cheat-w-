@@ -89,6 +89,12 @@ public final class Rules {
         if (name == null || isOwnArtifact(name)) return null;
         // Obfuscated vanilla/OptiFine classes are 1-4 lower case letters in the default package ("esp", "fqh"):
         // they must never match a keyword.
+        String n0 = name;
+        int cut = n0.indexOf("/0x");
+        if (cut > 0) n0 = n0.substring(0, cut);          // hidden class suffix
+        cut = n0.indexOf("$$");
+        if (cut > 0) n0 = n0.substring(0, cut);          // $$Lambda, $$EnhancerByCGLIB ...
+        name = n0;
         String base = name.replaceFirst("(?i)\\.(class|jar|dll|exe|so|dylib|log|gz|pf|zip)$", "");
         String simple = base.substring(Math.max(Math.max(base.lastIndexOf('.'), base.lastIndexOf('/')), base.lastIndexOf('$')) + 1);
         if (simple.length() <= 4 && simple.equals(simple.toLowerCase(Locale.ROOT))) return null;

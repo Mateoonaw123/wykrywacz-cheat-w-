@@ -26,10 +26,18 @@ param(
     [switch] $Usn,
     [string] $McDir = '',
     [string] $BaseUrl = 'https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist',
-    [string] $Brand = 'BellHub'
+    [string] $Brand = 'BellHub',
+    [switch] $Details          # pokaz pelny raport w konsoli (dla admina)
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # bez paskow postepu Invoke-WebRequest
+
+function Show-Status([string] $text) {
+    $w = 79
+    try { $w = [Math]::Max(20, [Console]::WindowWidth - 1) } catch { }
+    Write-Host ("`r  " + $text).PadRight($w).Substring(0, $w) -NoNewline -ForegroundColor DarkGray
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Home_ = Join-Path $env:LOCALAPPDATA 'acdetect'
 New-Item -ItemType Directory -Force -Path $Home_ | Out-Null
@@ -94,6 +102,7 @@ if (-not $isAdmin) {
     if ($Usn) { $argList += '-Usn' }
     if ($NoMemory) { $argList += '-NoMemory' }
     if ($NoLastActivityView) { $argList += '-NoLastActivityView' }
+    if ($Details) { $argList += '-Details' }
     if ($MemProcess.Count -gt 0) { $argList += @('-MemProcess', ($MemProcess -join ',')) }
     if ($McDir) { $argList += @('-McDir', "`"$McDir`"") }
     Write-Host "[$Brand] Uruchamiam ponownie jako administrator..." -ForegroundColor Yellow
@@ -121,7 +130,7 @@ $candidates += Get-ChildItem (Join-Path $Home_ 'jdk') -Recurse -Filter java.exe 
 foreach ($c in $candidates) { if (Test-Jdk $c) { $java = $c; break } }
 
 if (-not $java) {
-    Write-Host 'Nie znaleziono JDK z jdk.attach - pobieram przenosny Temurin JDK 21 (~190 MB)...' -ForegroundColor Cyan
+    Show-Status 'Przygotowanie: pobieranie Javy (jednorazowo, ~190 MB)...'
     $zip = Join-Path $Home_ 'jdk.zip'
     Invoke-WebRequest -UseBasicParsing 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse' -OutFile $zip
     $jdkDir = Join-Path $Home_ 'jdk'
@@ -131,7 +140,6 @@ if (-not $java) {
     $java = Get-ChildItem $jdkDir -Recurse -Filter java.exe | Select-Object -First 1 -ExpandProperty FullName
     if (-not (Test-Jdk $java)) { throw "Pobrany JDK nie dziala: $java" }
 }
-Write-Host "JDK: $java"
 
 # --- 3. detector jar ---------------------------------------------------------------------------
 $jar = $null
@@ -141,7 +149,7 @@ if ($PSScriptRoot) {
 }
 if (-not $jar) {
     $jar = Join-Path $Home_ 'mc-inject-detector.jar'
-    Write-Host "Pobieram detektor z $BaseUrl ..." -ForegroundColor Cyan
+    Show-Status 'Przygotowanie: pobieranie skanera...'
     Invoke-WebRequest -UseBasicParsing "$BaseUrl/mc-inject-detector.jar" -OutFile $jar
 }
 
@@ -149,13 +157,13 @@ if (-not $jar) {
 $lav = Join-Path $Home_ 'lav\LastActivityView.exe'
 if (-not $NoLastActivityView -and -not (Test-Path $lav)) {
     try {
-        Write-Host 'Pobieram LastActivityView (NirSoft)...' -ForegroundColor Cyan
+        Show-Status 'Przygotowanie: pobieranie LastActivityView...'
         $lavZip = Join-Path $Home_ 'lastactivityview.zip'
         Invoke-WebRequest -UseBasicParsing 'https://www.nirsoft.net/utils/lastactivityview.zip' -OutFile $lavZip
         Expand-Archive -Path $lavZip -DestinationPath (Join-Path $Home_ 'lav') -Force
         Remove-Item $lavZip
     } catch {
-        Write-Host "Nie udalo sie pobrac LastActivityView ($($_.Exception.Message)) - ten modul zostanie pominiety." -ForegroundColor Yellow
+        # LastActivityView niedostepny (np. zablokowany przez antywirusa) - modul zostanie pominiety, szczegoly w raporcie
     }
 }
 
@@ -168,9 +176,73 @@ if ($NoMemory) { $args_ += '--no-memory' }
 if (-not $NoLastActivityView -and (Test-Path $lav)) { $args_ += @('--lav', $lav) }
 foreach ($p in $MemProcess) { foreach ($q in ($p -split ',')) { if ($q) { $args_ += @('--mem-process', $q) } } }
 if ($McDir) { $args_ += @('--mc-dir', $McDir) }
-& $java @args_
-$code = $LASTEXITCODE
+$logDir = Join-Path $Home_ 'logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$outLog = Join-Path $logDir 'scan-output.txt'
+$errLog = Join-Path $logDir 'scan-progress.txt'
+$quoted = $args_ | ForEach-Object { $v = [string]$_; if ($v -match '\s') { '"' + $v + '"' } else { $v } }
+$proc = Start-Process -FilePath $java -ArgumentList $quoted -NoNewWindow -PassThru `
+        -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+$null = $proc.Handle   # bez tego ExitCode bywa pusty po zakonczeniu procesu
+
+# Kreci sie kolko, a pod spodem idzie skan. Etap czytamy z postepu skanera ("[*] modul").
+$frames = [char[]]'|/-\'
+$stages = @{
+    'live' = 'Sprawdzanie gry'; 'live.memory' = 'Skanowanie pamieci gry'; 'forensics.minecraft' = 'Sprawdzanie modow';
+    'forensics.temp' = 'Sprawdzanie plikow tymczasowych'; 'forensics.prefetch' = 'Sprawdzanie historii programow';
+    'forensics.usn' = 'Sprawdzanie dziennika dysku'; 'forensics.lastactivity' = 'Sprawdzanie aktywnosci';
+    'forensics.recyclebin' = 'Sprawdzanie kosza'; 'forensics.bam' = 'Sprawdzanie uruchomionych programow';
+    'forensics.eventlog' = 'Sprawdzanie dziennikow systemu'
+}
+$i = 0
+$started = Get-Date
+while (-not $proc.HasExited) {
+    $stage = 'Skanowanie'
+    try {
+        $last = Get-Content $errLog -Tail 5 -ErrorAction SilentlyContinue | Where-Object { $_ -like '`[*`] *' } | Select-Object -Last 1
+        if ($last) { $k = $last.Substring(4).Trim(); if ($stages.ContainsKey($k)) { $stage = $stages[$k] } }
+    } catch { }
+    $elapsed = [int]((Get-Date) - $started).TotalSeconds
+    Show-Status ("{0}  {1}...  ({2}s)" -f $frames[$i % 4], $stage, $elapsed)
+    Start-Sleep -Milliseconds 120
+    $i++
+}
+$proc.WaitForExit()
+$code = $proc.ExitCode
+Show-Status ''
+Write-Host "`r" -NoNewline
+
+$output = Get-Content $outLog -ErrorAction SilentlyContinue
+$txtReport = [IO.Path]::ChangeExtension($report, '.txt')
+$output | Set-Content -Path $txtReport -Encoding UTF8
+if ($Details) { $output | ForEach-Object { Write-Host $_ } }
+
+$verdictLine = $output | Where-Object { $_ -match 'WERDYKT: (.+)$' } | Select-Object -First 1
+$verdict = if ($verdictLine -match 'WERDYKT: (.+)$') { $Matches[1].Trim() } else { '' }
+
 Write-Host ''
-if ($code -eq 3 -or $code -lt 0) { Write-Host "[$Brand] Blad uruchomienia skanu ($code)" -ForegroundColor Red }
-Write-Host "[$Brand] Pokaz ten werdykt administratorowi przeprowadzajacemu sprawdzanie." -ForegroundColor Cyan
-Write-Host "Raport JSON: $report"
+Write-Host ''
+if ($code -eq 3 -or $code -lt 0 -or -not $verdict) {
+    Write-Host "     [$Brand] Nie udalo sie przeprowadzic skanu (kod $code)." -ForegroundColor Red
+    Write-Host "     Szczegoly: $txtReport" -ForegroundColor DarkGray
+} elseif ($verdict -eq 'WYKRYTO CHEATY') {
+    Write-Host '     #############################################' -ForegroundColor Red
+    Write-Host '     ##                                         ##' -ForegroundColor Red
+    Write-Host '     ##               C H E A T E R             ##' -ForegroundColor Red
+    Write-Host '     ##                                         ##' -ForegroundColor Red
+    Write-Host '     #############################################' -ForegroundColor Red
+} elseif ($verdict -eq 'PODEJRZANE') {
+    Write-Host '     #############################################' -ForegroundColor Yellow
+    Write-Host '     ##            P O D E J R Z A N E          ##' -ForegroundColor Yellow
+    Write-Host '     ##      administrator sprawdzi raport      ##' -ForegroundColor Yellow
+    Write-Host '     #############################################' -ForegroundColor Yellow
+} else {
+    Write-Host '     #############################################' -ForegroundColor Green
+    Write-Host '     ##                                         ##' -ForegroundColor Green
+    Write-Host '     ##                C Z Y S T O              ##' -ForegroundColor Green
+    Write-Host '     ##                                         ##' -ForegroundColor Green
+    Write-Host '     #############################################' -ForegroundColor Green
+}
+Write-Host ''
+Write-Host "     $Brand ScreenShare  |  raport dla admina: $txtReport" -ForegroundColor DarkGray
+Write-Host ''

@@ -63,8 +63,11 @@ a dodatkowo:
 - **sprawdza integralność sesji PowerShella** i odmawia skanu, gdy cmdlety używane przez skrypt są przykryte
   funkcjami lub aliasami (np. podmieniony `Invoke-WebRequest`), gdy alias `irm`/`iex` wskazuje gdzie indziej,
   gdy `java` jest funkcją, gdy ustawiono `$PSDefaultParameterValues` albo gdy tryb języka nie jest `FullLanguage`;
-- kończy się werdyktem po polsku: **CZYSTO / PODEJRZANE / WYKRYTO CHEATY**, z adresem pierwszego trafienia
-  sygnatury w pamięci i maksymalnie 5 najważniejszymi znaleziskami.
+- gracz nie widzi listy plików: w trakcie skanu kręci się kółko z nazwą etapu („Skanowanie pamięci gry…”), a na końcu
+  pojawia się tylko duży napis **CZYSTO**, **CHEATER** (CRITICAL) albo **PODEJRZANE** (HIGH, admin sprawdza raport);
+- pełny raport (znaleziska, adres pierwszego trafienia w pamięci, forensics) ląduje na pulpicie jako
+  `BellHub-screenshare-<data>.txt` i `.json`. Przełącznik `-Details` wypisuje go też w konsoli:
+  `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Mateoonaw123/wykrywacz-cheat-w-/main/dist/bellhub.ps1))) -Details`
 
 Werdykt: CRITICAL daje WYKRYTO CHEATY, HIGH daje PODEJRZANE, a reszta daje CZYSTO (uwagi MEDIUM są wypisane,
 ale nie zmieniają werdyktu). Ten sam blok uzyskasz bezpośrednio: `java -jar mc-inject-detector.jar --brand BellHub`.
