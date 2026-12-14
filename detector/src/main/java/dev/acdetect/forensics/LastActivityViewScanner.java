@@ -90,7 +90,11 @@ public final class LastActivityViewScanner implements Scanner {
                 String file = nz(get(f, col, "filename", 2));
                 String path = nz(get(f, col, "full path", 3));
                 String shown = t + "  " + action + "  " + (path.isEmpty() ? file : path);
-                Rules.ToolHit hit = rules.classifyTool(file.isEmpty() ? path : file);
+                String target = file.isEmpty() ? path : file;
+                if (Rules.isOwnArtifact(target) || Rules.isOwnArtifact(path)) continue;
+                String tExt = Util.ext(target);
+                // Tool names only count for things that run (exe/dll/bat...), not for an opened zip or folder.
+                Rules.ToolHit hit = Set.of("exe", "dll", "bat", "ps1", "jar", "pf").contains(tExt) ? rules.classifyTool(target) : null;
                 String sig = rules.signatureHit(path);
                 if (sig != null) {
                     ctx.report().add(Finding.at(Severity.CRITICAL, M, "Known cheat client path in activity history", shown, t));

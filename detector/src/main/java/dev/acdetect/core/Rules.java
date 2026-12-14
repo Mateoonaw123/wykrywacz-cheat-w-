@@ -86,7 +86,7 @@ public final class Rules {
 
     /** First keyword found in the name, or null. */
     public String keywordHit(String name) {
-        if (name == null) return null;
+        if (name == null || isOwnArtifact(name)) return null;
         // Obfuscated vanilla/OptiFine classes are 1-4 lower case letters in the default package ("esp", "fqh"):
         // they must never match a keyword.
         String base = name.replaceFirst("(?i)\\.(class|jar|dll|exe|so|dylib|log|gz|pf|zip)$", "");
@@ -115,6 +115,14 @@ public final class Rules {
         return false;
     }
 
+    /** Files of this detector itself (zip, jar, scripts, repo folder) - never evidence. */
+    public static boolean isOwnArtifact(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.contains("mc-inject-detector") || n.contains("acdetect") || n.contains("wykrywacz-cheat")
+                || n.endsWith("\\scan.ps1") || n.equals("scan.ps1") || n.contains("scan-windows.bat");
+    }
+
     /** Kind of executable, used to grade Prefetch / BAM / USN hits. */
     public enum ToolKind { CHEAT, ANTI_FORENSIC, DUAL_USE, ALLOWED }
 
@@ -122,6 +130,7 @@ public final class Rules {
 
     /** Injector / cheat / anti-forensic / dual-use tool fragment contained in an executable name, or null. */
     public ToolHit classifyTool(String exeName) {
+        if (exeName == null || isOwnArtifact(exeName)) return null;
         String n = exeName.toLowerCase(Locale.ROOT);
         for (String t : allowedTools) if (n.contains(t)) return new ToolHit(t, ToolKind.ALLOWED);
         for (String t : tools) if (n.contains(t)) return new ToolHit(t, ToolKind.CHEAT);

@@ -76,6 +76,7 @@ public final class UsnJournalScanner implements Scanner {
             boolean created = (reason & REASON_FILE_CREATE) != 0;
             String ext = Util.ext(name);
             String lowName = name.toLowerCase(Locale.ROOT);
+            if (dev.acdetect.core.Rules.isOwnArtifact(name)) return;
             String kw = ctx.rules().keywordHit(name);
             dev.acdetect.core.Rules.ToolHit th = ext.equals("exe") || ext.equals("pf") ? ctx.rules().classifyTool(name) : null;
             String tool = th != null && th.kind() != dev.acdetect.core.Rules.ToolKind.ALLOWED
@@ -85,8 +86,10 @@ public final class UsnJournalScanner implements Scanner {
             else if (delete && (kw != null || tool != null)) add(buckets, "CRITICAL|Cheat/injector-named file deleted", when + "  " + name);
             else if (delete && (lowName.equals("latest.log") || lowName.matches("\\d{4}-\\d{2}-\\d{2}-\\d+\\.log\\.gz")))
                 add(buckets, "HIGH|Minecraft log file deleted", when + "  " + name);
-            else if (delete && (ext.equals("jar") || ext.equals("dll") || ext.equals("exe") || ext.equals("class")))
-                add(buckets, "MEDIUM|Executable code deleted in window (jar/dll/exe/class)", when + "  " + name);
+            else if (delete && (ext.equals("jar") || ext.equals("exe")) && !benignDeletion(ctx, lowName))
+                add(buckets, "LOW|Jar/exe deleted during the window (review)", when + "  " + name);
+            else if (delete && (ext.equals("dll") || ext.equals("class")) && ctx.verbose())
+                add(buckets, "INFO|DLL/class files deleted (antivirus updates, extracted natives, Fabric caches...)", when + "  " + name);
             else if ((created || renamed) && (kw != null || tool != null))
                 add(buckets, "HIGH|Cheat/injector-named file created or renamed", when + "  " + name + "  [" + reasonRaw.strip() + "]");
             else if (renamed && EXT.contains(ext) && (ext.equals("jar") || ext.equals("dll") || ext.equals("exe")))
@@ -107,6 +110,14 @@ public final class UsnJournalScanner implements Scanner {
             String[] k = key.split("\\|", 2);
             ctx.report().add(Severity.valueOf(k[0]), M, k[1] + " (" + items.size() + ")", Util.limit(items, 40));
         });
+    }
+
+    /** Antivirus engine updates, Windows API sets, installers and natives extracted by Java libraries. */
+    private static boolean benignDeletion(ScanContext ctx, String lowName) {
+        return lowName.startsWith("api-ms-win-") || lowName.startsWith("asw") || lowName.startsWith("avg")
+                || lowName.startsWith("jna") || lowName.matches("class_\\d+\\.class") || lowName.startsWith("setup")
+                || lowName.startsWith("unins") || lowName.contains("update") || lowName.endsWith(".tmp")
+                || ctx.rules().isTrustedNative(lowName);
     }
 
     private static void add(Map<String, List<String>> b, String key, String v) {
